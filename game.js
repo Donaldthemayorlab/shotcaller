@@ -10,6 +10,8 @@ const DIFFICULTY = [
 // These timing and map settings are shared by every difficulty level.
 const MAP_WIDTH = 900;
 const MAP_HEIGHT = 560;
+const PORTRAIT_MAP_WIDTH = 560;
+const PORTRAIT_MAP_HEIGHT = 1200;
 const ZONE_RADIUS = 55;
 const DOT_RADIUS = 8;
 const ANSWER_TIME = 3000;
@@ -79,11 +81,14 @@ const playerOneFinalScore = document.querySelector("#player-one-final-score");
 const playerTwoFinalScore = document.querySelector("#player-two-final-score");
 const playerOneRoundMarks = document.querySelector("#player-one-round-marks");
 const playerTwoRoundMarks = document.querySelector("#player-two-round-marks");
+const duelTouchControls = document.querySelector("#duel-touch-controls");
+const duelTouchButtons = [...document.querySelectorAll(".duel-touch-buttons button")];
 const boardFrame = document.querySelector(".board-frame");
 const countdownOverlay = document.querySelector("#countdown-overlay");
 const countdownNumber = document.querySelector("#countdown-number");
 const canvas = document.querySelector("#map-canvas");
 const context = canvas.getContext("2d");
+let canvasLayout = { portrait: false, width: MAP_WIDTH, height: MAP_HEIGHT, pixelRatio: 1 };
 
 // These values describe the current game and its active animation.
 let phase = "start";
@@ -113,6 +118,7 @@ let earnedPoints = 0;
 let feedbackProgress = 1;
 let audioContext = null;
 let soundMuted = false;
+let lastRouteProgress = null;
 
 // Pick one random option without needing an outside library.
 function chooseRandom(items) {
@@ -170,31 +176,94 @@ function getRoundSettings() {
   return DIFFICULTY.find((level) => currentRound >= level.firstRound && currentRound <= level.lastRound);
 }
 
+// Match the canvas backing store to its visible size without changing game state.
+function resizeCanvas() {
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    return;
+  }
+
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
+  const portrait = bounds.height > bounds.width;
+  const width = portrait ? PORTRAIT_MAP_WIDTH : MAP_WIDTH;
+  const height = portrait ? PORTRAIT_MAP_HEIGHT : MAP_HEIGHT;
+  const backingWidth = Math.round(bounds.width * pixelRatio);
+  const backingHeight = Math.round(bounds.height * pixelRatio);
+  const needsRedraw = canvas.width !== backingWidth
+    || canvas.height !== backingHeight
+    || canvasLayout.portrait !== portrait
+    || canvasLayout.pixelRatio !== pixelRatio;
+
+  canvasLayout = { portrait, width, height, pixelRatio };
+  if (canvas.width !== backingWidth) {
+    canvas.width = backingWidth;
+  }
+  if (canvas.height !== backingHeight) {
+    canvas.height = backingHeight;
+  }
+  context.setTransform(
+    pixelRatio * bounds.width / width,
+    0,
+    0,
+    pixelRatio * bounds.height / height,
+    0,
+    0
+  );
+
+  if (needsRedraw) {
+    drawMap(lastRouteProgress);
+  }
+}
+
+// Project a route point into the current board shape; portrait keeps zones above the magnets.
+function projectMapPoint(point) {
+  if (canvasLayout.portrait) {
+    return {
+      x: PORTRAIT_MAP_WIDTH / 2 + (point.x - MAP_WIDTH / 2) * 0.68,
+      y: 210 + (point.y - 102) * (750 / 418)
+    };
+  }
+
+  return { x: point.x, y: 145 + (point.y - 102) * (260 / 418) };
+}
+
+function getZoneRadius() {
+  return canvasLayout.portrait ? ZONE_RADIUS : 40;
+}
+
+function getDotRadius() {
+  return canvasLayout.portrait ? 7 : DOT_RADIUS;
+}
+
 // Draw a dry-erase map on warm whiteboard paper.
 function drawMap(routeProgress = null) {
-  context.clearRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+  lastRouteProgress = routeProgress;
+  context.clearRect(0, 0, canvasLayout.width, canvasLayout.height);
   context.fillStyle = "#f5f0df";
-  context.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+  context.fillRect(0, 0, canvasLayout.width, canvasLayout.height);
 
   // A faint board grid gives the map texture without distracting from play.
   context.strokeStyle = "rgba(91, 103, 91, 0.08)";
   context.lineWidth = 1;
-  for (let x = 30; x < MAP_WIDTH; x += 60) {
+  for (let x = 30; x < canvasLayout.width; x += canvasLayout.portrait ? 40 : 60) {
     context.beginPath();
     context.moveTo(x, 0);
-    context.lineTo(x, MAP_HEIGHT);
+    context.lineTo(x, canvasLayout.height);
     context.stroke();
   }
-  for (let y = 20; y < MAP_HEIGHT; y += 60) {
+  for (let y = 20; y < canvasLayout.height; y += 60) {
     context.beginPath();
     context.moveTo(0, y);
-    context.lineTo(MAP_WIDTH, y);
+    context.lineTo(canvasLayout.width, y);
     context.stroke();
   }
 
   // Two central walls leave three clear lanes for the magnets to travel through.
   for (const wall of WALLS) {
-    drawMarkerWall(wall);
+    drawMarkerWall(wall.map(([x, y]) => {
+      const point = projectMapPoint({ x, y });
+      return [point.x, point.y];
+    }));
   }
 
   for (const zoneName of Object.keys(zones)) {
@@ -254,10 +323,11 @@ function drawRoughCircle(x, y, radius, color, width, progress = 1, seed = 0) {
 
 // Mark one zone like a coach's marker sketch.
 function drawZone(zoneName) {
-  const zone = zones[zoneName];
-  drawRoughCircle(zone.x, zone.y, ZONE_RADIUS, "#3e5b61", 4, 1, zone.x);
+  const zone = projectMapPoint(zones[zoneName]);
+  const radius = getZoneRadius();
+  drawRoughCircle(zone.x, zone.y, radius, "#3e5b61", 4, 1, zone.x);
   context.fillStyle = "#233d43";
-  context.font = "29px 'Permanent Marker', system-ui, sans-serif";
+  context.font = `${canvasLayout.portrait ? 36 : 29}px 'Permanent Marker', system-ui, sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(zoneName, zone.x, zone.y);
@@ -265,16 +335,17 @@ function drawZone(zoneName) {
 
 // Show the chosen zone's green circle, any wrong-answer X, and the points earned.
 function drawAnswerMarks() {
-  const target = zones[targetZone];
+  const target = projectMapPoint(zones[targetZone]);
+  const zoneRadius = getZoneRadius();
   if (gameMode === "duel") {
-    drawRoughCircle(target.x, target.y, ZONE_RADIUS + 12, "#25844d", 6, feedbackProgress, 8);
+    drawRoughCircle(target.x, target.y, zoneRadius + 12, "#25844d", 6, feedbackProgress, 8);
     const playerColors = ["#2678d4", "#e88428"];
     duelAnswers.forEach((answer, index) => {
       if (!answer.guess) {
         return;
       }
-      const choice = zones[answer.guess];
-      drawRoughCircle(choice.x, choice.y, ZONE_RADIUS + 22 + index * 12, playerColors[index], 5, feedbackProgress, 20 + index);
+      const choice = projectMapPoint(zones[answer.guess]);
+      drawRoughCircle(choice.x, choice.y, zoneRadius + 22 + index * 12, playerColors[index], 5, feedbackProgress, 20 + index);
     });
     return;
   }
@@ -282,19 +353,19 @@ function drawAnswerMarks() {
   const isWrongGuess = answerGuess && answerGuess !== targetZone;
   const circleProgress = isWrongGuess ? Math.max(0, Math.min(1, (feedbackProgress - 0.23) / 0.37)) : feedbackProgress;
   if (circleProgress > 0) {
-    drawRoughCircle(target.x, target.y, ZONE_RADIUS + 12, "#25844d", 6, circleProgress, 8);
+    drawRoughCircle(target.x, target.y, zoneRadius + 12, "#25844d", 6, circleProgress, 8);
   }
 
   if (isWrongGuess && feedbackProgress > 0) {
-    const guessedZone = zones[answerGuess];
-    const length = 27 * Math.min(1, feedbackProgress / 0.23);
+    const guessedZone = projectMapPoint(zones[answerGuess]);
+    const length = (canvasLayout.portrait ? 34 : 27) * Math.min(1, feedbackProgress / 0.23);
     context.beginPath();
     context.moveTo(guessedZone.x - length, guessedZone.y - length);
     context.lineTo(guessedZone.x + length, guessedZone.y + length);
     context.moveTo(guessedZone.x + length, guessedZone.y - length);
     context.lineTo(guessedZone.x - length, guessedZone.y + length);
     context.strokeStyle = "#c93631";
-    context.lineWidth = 7;
+    context.lineWidth = canvasLayout.portrait ? 9 : 7;
     context.lineCap = "round";
     context.stroke();
   }
@@ -304,7 +375,7 @@ function drawAnswerMarks() {
     const rise = feedbackProgress * 18;
     context.save();
     context.globalAlpha = Math.max(0, 1 - feedbackProgress * 0.28);
-    context.translate(target.x, target.y + ZONE_RADIUS + 44 - rise);
+    context.translate(target.x, target.y + zoneRadius + 44 - rise);
     context.scale(0.7 + pop * 0.3, 0.7 + pop * 0.3);
     context.fillStyle = "#187540";
     context.font = "26px 'Permanent Marker', system-ui, sans-serif";
@@ -395,16 +466,17 @@ function drawMarkerArrow(dot, position, direction) {
   const length = Math.hypot(direction.x, direction.y) || 1;
   const unitX = direction.x / length;
   const unitY = direction.y / length;
-  const headX = position.x - unitX * (DOT_RADIUS + 1);
-  const headY = position.y - unitY * (DOT_RADIUS + 1);
-  const sideX = -unitY * 9;
-  const sideY = unitX * 9;
+  const dotRadius = getDotRadius();
+  const headX = position.x - unitX * (dotRadius + 1);
+  const headY = position.y - unitY * (dotRadius + 1);
+  const sideX = -unitY * (canvasLayout.portrait ? 11 : 9);
+  const sideY = unitX * (canvasLayout.portrait ? 11 : 9);
   const markerColor = dot.isDecoy ? "#858b89" : "#d13a32";
 
   context.beginPath();
-  context.moveTo(headX - unitX * 15 + sideX, headY - unitY * 15 + sideY);
+  context.moveTo(headX - unitX * 18 + sideX, headY - unitY * 18 + sideY);
   context.lineTo(headX, headY);
-  context.lineTo(headX - unitX * 15 - sideX, headY - unitY * 15 - sideY);
+  context.lineTo(headX - unitX * 18 - sideX, headY - unitY * 18 - sideY);
   context.strokeStyle = markerColor;
   context.lineWidth = 6;
   context.lineCap = "round";
@@ -417,11 +489,12 @@ function drawMarkerArrow(dot, position, direction) {
 }
 
 // Draw the route that has already been traveled, ending with an arrowhead.
-function drawRouteTrail(dot, progress, position) {
+function drawRouteTrail(dot, progress) {
   const route = getRoutePart(dot, progress);
-  const pathSection = getPathSection(route.points, route.progress);
+  const points = route.points.map(projectMapPoint);
+  const pathSection = getPathSection(points, route.progress);
   const visiblePoints = route.completedPath.length
-    ? route.completedPath.concat(pathSection.visiblePoints.slice(1))
+    ? route.completedPath.map(projectMapPoint).concat(pathSection.visiblePoints.slice(1))
     : pathSection.visiblePoints;
 
   if (visiblePoints.length > 1) {
@@ -439,13 +512,14 @@ function drawRouteTrail(dot, progress, position) {
     context.setLineDash([]);
   }
 
-  drawMarkerArrow(dot, position, pathSection.direction);
+  const arrowPosition = visiblePoints[visiblePoints.length - 1] || points[0];
+  drawMarkerArrow(dot, arrowPosition, pathSection.direction);
 }
 
 // Draw glossy magnets and their full colored paths during the replay.
 function drawDots(routeProgress, showPaths = false) {
   const movingDots = dots.map((dot) => {
-    let position = getDotPosition(dot, routeProgress);
+    const position = projectMapPoint(getDotPosition(dot, routeProgress));
     return { dot, position };
   });
   const isBlackout = phase === "observing" && currentTrick === "Blackout"
@@ -453,8 +527,8 @@ function drawDots(routeProgress, showPaths = false) {
     && routeProgress < blackoutEndProgress;
 
   if (showPaths) {
-    for (const { dot, position } of movingDots) {
-      drawRouteTrail(dot, routeProgress, position);
+    for (const { dot } of movingDots) {
+      drawRouteTrail(dot, routeProgress);
     }
   }
 
@@ -474,13 +548,13 @@ function drawDots(routeProgress, showPaths = false) {
       1,
       position.x,
       position.y,
-      DOT_RADIUS + 2
+      getDotRadius() + 2
     );
     magnet.addColorStop(0, "#ffaaa0");
     magnet.addColorStop(0.35, "#ef554c");
     magnet.addColorStop(1, "#aa201e");
     context.beginPath();
-    context.arc(position.x, position.y, DOT_RADIUS, 0, Math.PI * 2);
+    context.arc(position.x, position.y, getDotRadius(), 0, Math.PI * 2);
     context.fillStyle = magnet;
     context.fill();
     context.shadowColor = "transparent";
@@ -660,6 +734,16 @@ function updateScoreboard() {
   playerTwoScoreLabel.textContent = duelScores[1].toLocaleString();
 }
 
+// Let each touch player lock one answer independently during the shared guess window.
+function updateTouchControls() {
+  const isTouchScreen = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  duelTouchControls.hidden = !isTouchScreen || gameMode !== "duel" || phase !== "guessing";
+  duelTouchButtons.forEach((button) => {
+    const playerIndex = Number(button.dataset.player);
+    button.disabled = phase !== "guessing" || duelAnswers[playerIndex]?.locked === true;
+  });
+}
+
 // Create the audio engine only after a click or key-driven game action.
 function prepareAudio() {
   const AudioContextType = window.AudioContext || window.webkitAudioContext;
@@ -703,7 +787,9 @@ function playResultSound(result) {
 
 // Keep the mute button's text and screen-reader state in sync.
 function updateMuteButton() {
-  muteButton.textContent = soundMuted ? "Sound: Off" : "Sound: On";
+  muteButton.setAttribute("aria-label", soundMuted ? "Turn sound on" : "Turn sound off");
+  muteButton.title = soundMuted ? "Sound off" : "Sound on";
+  muteButton.classList.toggle("is-muted", soundMuted);
   muteButton.setAttribute("aria-pressed", String(soundMuted));
 }
 
@@ -766,6 +852,7 @@ function startRound() {
   keyboardHint.textContent = gameMode === "duel"
     ? "Player 1 (blue): A/S/D · Player 2 (orange): J/K/L — zones A/B/C"
     : "Click a zone or press A, B, or C to answer.";
+  updateTouchControls();
   gameMessage.textContent = "Watch the movement...";
   createTeam();
 
@@ -799,6 +886,7 @@ function beginGuess(timestamp) {
   timerTrack.hidden = false;
   gameMessage.textContent = "Where are they attacking?";
   drawMap();
+  updateTouchControls();
 
   function updateTimer(now) {
     if (phase !== "guessing") {
@@ -844,6 +932,7 @@ function submitDuelAnswer(playerIndex, guess) {
     points: 0
   };
   gameMessage.textContent = "Locked in";
+  updateTouchControls();
 
   if (duelAnswers.every((answer) => answer.locked)) {
     finishDuelRound(now);
@@ -858,6 +947,7 @@ function finishDuelRound(now) {
 
   cancelAnimationFrame(timerFrame);
   phase = "reveal";
+  updateTouchControls();
   feedbackProgress = 0;
   timerTrack.hidden = true;
 
@@ -896,6 +986,7 @@ function answerRound(guess) {
 
   cancelAnimationFrame(timerFrame);
   phase = "reveal";
+  updateTouchControls();
   answerGuess = guess;
   feedbackProgress = 0;
   timerTrack.hidden = true;
@@ -1074,6 +1165,7 @@ function startGame(mode = gameMode) {
   cancelAnimationFrame(timerFrame);
   cancelAnimationFrame(countdownFrame);
   window.clearTimeout(nextRoundTimer);
+  phase = "start";
   prepareAudio();
   gameMode = mode;
   currentRound = 1;
@@ -1094,6 +1186,8 @@ function startGame(mode = gameMode) {
   answerGuess = "";
   earnedPoints = 0;
   feedbackProgress = 1;
+  lastRouteProgress = null;
+  boardFrame.classList.remove("sample-visible");
   boardFrame.classList.remove("round-transition");
   countdownOverlay.hidden = true;
   resultsScreen.hidden = true;
@@ -1103,6 +1197,8 @@ function startGame(mode = gameMode) {
   gameScreen.hidden = false;
   timerTrack.hidden = true;
   updateScoreboard();
+  updateTouchControls();
+  drawMap();
   startCountdown();
 }
 
@@ -1115,6 +1211,8 @@ function returnToMenu() {
   phase = "start";
   gameMode = "solo";
   currentRound = 1;
+  lastRouteProgress = null;
+  boardFrame.classList.add("sample-visible");
   boardFrame.classList.remove("round-transition");
   countdownOverlay.hidden = true;
   timerTrack.hidden = true;
@@ -1127,31 +1225,39 @@ function returnToMenu() {
   startSampleLoop();
 }
 
-// Convert a click on the scaled canvas into the map's drawing coordinates.
+// Convert a pointer position into the original coordinates used by the game routes.
 function getCanvasPoint(event) {
   const bounds = canvas.getBoundingClientRect();
-  const scaleX = MAP_WIDTH / canvas.clientWidth;
-  const scaleY = MAP_HEIGHT / canvas.clientHeight;
+  const scaleX = canvasLayout.width / canvas.clientWidth;
+  const scaleY = canvasLayout.height / canvas.clientHeight;
   return {
     x: (event.clientX - bounds.left - canvas.clientLeft) * scaleX,
     y: (event.clientY - bounds.top - canvas.clientTop) * scaleY
   };
 }
 
-// Clicking a zone on the map submits the same answer as pressing its letter key.
-canvas.addEventListener("click", (event) => {
-  if (phase !== "guessing" || gameMode !== "solo") {
+// A single pointer press on the map submits a Solo answer without also creating a click.
+canvas.addEventListener("pointerdown", (event) => {
+  if (phase !== "guessing" || gameMode !== "solo" || !event.isPrimary) {
     return;
   }
 
+  event.preventDefault();
   const point = getCanvasPoint(event);
   for (const zoneName of Object.keys(zones)) {
-    const zone = zones[zoneName];
-    if (Math.hypot(point.x - zone.x, point.y - zone.y) <= ZONE_RADIUS) {
+    const zone = projectMapPoint(zones[zoneName]);
+    if (Math.hypot(point.x - zone.x, point.y - zone.y) <= getZoneRadius()) {
       answerRound(zoneName);
       return;
     }
   }
+});
+
+// Keep each player's touch controls separate so two people can answer at once.
+duelTouchButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    submitDuelAnswer(Number(button.dataset.player), button.dataset.zone);
+  });
 });
 
 // The A, B, and C keys are quick alternatives to clicking the zones.
@@ -1196,6 +1302,7 @@ muteButton.addEventListener("click", () => {
 
 // Loop an example team across the same board shown behind the start title.
 function startSampleLoop() {
+  boardFrame.classList.add("sample-visible");
   createTeam();
   let startedAt = null;
   let previousCycle = 0;
@@ -1222,6 +1329,12 @@ function startSampleLoop() {
 }
 
 // Draw the board and start its sample play while the title screen is visible.
+window.addEventListener("resize", resizeCanvas, { passive: true });
+window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
+const boardResizeObserver = new ResizeObserver(resizeCanvas);
+boardResizeObserver.observe(boardFrame);
+resizeCanvas();
 updateMuteButton();
 drawMap();
+updateTouchControls();
 startSampleLoop();

@@ -8,7 +8,7 @@ Choose a mode from the start screen. Each game has eight rounds, with a short co
 
 ### Solo
 
-- Click zone A, B, or C on the board, or press `A`, `B`, or `C`.
+- Tap or click zone A, B, or C on the board, or press `A`, `B`, or `C` on a keyboard.
 - A correct answer earns 100 points plus a speed bonus of up to 100 points. A wrong answer or timeout earns no points.
 - The Solo Rival Coach uses five kinds of movement trick during the first five rounds: Late Turn, Decoy Turn, Split, Blackout, and Straight. Their order is shuffled. Later rounds favor tricks associated with missed or slower reads from this game.
 - Magnet movement speeds up a little after correct answers and slows down a little after wrong answers, within set limits.
@@ -16,7 +16,7 @@ Choose a mode from the start screen. Each game has eight rounds, with a short co
 
 ### Duel
 
-Two people share one keyboard and watch the same round.
+Two people watch the same round and answer independently. On a keyboard, they share these keys:
 
 | Player | Zone A | Zone B | Zone C |
 | --- | --- | --- | --- |
@@ -25,11 +25,13 @@ Two people share one keyboard and watch the same round.
 
 Each player can lock in one answer per round. The other player cannot see that answer until both answers are revealed during the replay. Both players get the same scoring rule as Solo, and the final screen shows their scores, round marks, and the winner (or a tie).
 
+On a touch screen, each player gets their own row of large A, B, and C buttons. Either player may tap while the other is choosing.
+
 ## Run the game
 
 1. Download or open this project folder on your computer.
 2. Open `index.html` in a recent web browser. You can double-click the file, or open it from WebStorm and use your browser.
-3. Choose Solo or Duel and play. Use the Sound button on the board to mute or enable the generated sound effects.
+3. Choose Solo or Duel and play. Use the speaker icon in the board's corner to mute or enable the generated sound effects. The board adapts to portrait and landscape screens.
 
 There is no build step, server, or dependency installation required. Keep `style.css`, `game.js`, and the bundled font files alongside `index.html` so the page can load them locally.
 

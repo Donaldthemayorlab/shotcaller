@@ -3,7 +3,7 @@
   <head>
     <!-- Set the page encoding and viewport so the layout works on different screens. -->
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <!-- Give the browser tab the same name as the page heading. -->
     <title>Shotcaller</title>
     <!-- Keep the page styles and game behavior in their own files. -->
@@ -18,7 +18,13 @@
         <canvas id="map-canvas" width="900" height="560" aria-label="Map with attack zones A, B, and C"></canvas>
 
         <header class="app-header">
-          <button id="mute-button" class="mute-button" type="button" aria-pressed="false">Sound: On</button>
+          <button id="mute-button" class="mute-button" type="button" aria-label="Turn sound off" aria-pressed="false" title="Sound on">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M3 9v6h4l5 4V5L7 9H3z"></path>
+              <path class="sound-on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"></path>
+              <path class="sound-off" d="m16 9 5 6m0-6-5 6"></path>
+            </svg>
+          </button>
         </header>
 
         <!-- This title card overlays a looping sample game on the whiteboard. -->
@@ -45,6 +51,24 @@
             <div id="timer-fill" class="timer-fill"></div>
           </div>
           <p id="keyboard-hint" class="keyboard-hint">Click a zone or press A, B, or C to answer.</p>
+          <div id="duel-touch-controls" class="duel-touch-controls" aria-label="Duel touch answers" hidden>
+            <section class="duel-touch-player player-one-controls" aria-label="Player 1 answers">
+              <strong class="player-one-text">Player 1</strong>
+              <div class="duel-touch-buttons">
+                <button type="button" data-player="0" data-zone="A" aria-label="Player 1, zone A">A</button>
+                <button type="button" data-player="0" data-zone="B" aria-label="Player 1, zone B">B</button>
+                <button type="button" data-player="0" data-zone="C" aria-label="Player 1, zone C">C</button>
+              </div>
+            </section>
+            <section class="duel-touch-player player-two-controls" aria-label="Player 2 answers">
+              <strong class="player-two-text">Player 2</strong>
+              <div class="duel-touch-buttons">
+                <button type="button" data-player="1" data-zone="A" aria-label="Player 2, zone A">A</button>
+                <button type="button" data-player="1" data-zone="B" aria-label="Player 2, zone B">B</button>
+                <button type="button" data-player="1" data-zone="C" aria-label="Player 2, zone C">C</button>
+              </div>
+            </section>
+          </div>
         </section>
 
         <!-- The countdown appears over the same board before the first round. -->
