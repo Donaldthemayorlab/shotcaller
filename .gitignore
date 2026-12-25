@@ -1,0 +1,13 @@
+# Local editor settings and workspace state.
+.idea/
+.vscode/
+
+# Installed packages or generated dependency folders (not required to run this project).
+node_modules/
+
+# Common operating-system and editor temporary files.
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.log

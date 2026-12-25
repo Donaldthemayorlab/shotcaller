@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- Set the page encoding and viewport so the layout works on different screens. -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Give the browser tab the same name as the page heading. -->
+    <title>Shotcaller</title>
+    <!-- Keep the page styles and game behavior in their own files. -->
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <!-- One framed whiteboard stays in place while the start, game, and results change. -->
+    <main class="app-shell">
+      <section class="board-frame" aria-label="Shotcaller tactics board">
+        <!-- The same map stays visible behind all three screens. -->
+        <canvas id="map-canvas" width="900" height="560" aria-label="Map with attack zones A, B, and C"></canvas>
+
+        <header class="app-header">
+          <button id="mute-button" class="mute-button" type="button" aria-pressed="false">Sound: On</button>
+        </header>
+
+        <!-- This title card overlays a looping sample game on the whiteboard. -->
+        <section id="start-screen" class="board-overlay start-screen">
+          <h1>Shotcaller</h1>
+          <p class="screen-note">Watch the team move, then call their target.</p>
+          <div class="mode-buttons">
+            <button id="start-button" class="primary-button" type="button">Solo</button>
+            <button id="duel-button" class="primary-button duel-button" type="button">Duel</button>
+          </div>
+          <p class="duel-key-legend"><span class="player-one-text">Player 1: A / S / D</span><span class="player-two-text">Player 2: J / K / L</span><small>Keys match zones A, B, C from left to right.</small></p>
+        </section>
+
+        <!-- Round information overlays the map without blocking zone clicks. -->
+        <section id="game-screen" class="game-screen" hidden>
+          <div class="scoreboard" aria-label="Game progress">
+            <strong id="round-label">Round 1 of 8</strong>
+            <strong id="solo-score">Score: <span id="score-label">0</span></strong>
+            <strong id="player-one-score" class="player-one-text" hidden>Player 1: <span id="player-one-score-label">0</span></strong>
+            <strong id="player-two-score" class="player-two-text" hidden>Player 2: <span id="player-two-score-label">0</span></strong>
+          </div>
+          <p id="game-message" class="game-message" aria-live="polite">Watch the movement.</p>
+          <div id="timer-track" class="timer-track" role="progressbar" aria-label="Time left to answer" aria-valuemin="0" aria-valuemax="3000" aria-valuenow="3000" hidden>
+            <div id="timer-fill" class="timer-fill"></div>
+          </div>
+          <p id="keyboard-hint" class="keyboard-hint">Click a zone or press A, B, or C to answer.</p>
+        </section>
+
+        <!-- The countdown appears over the same board before the first round. -->
+        <div id="countdown-overlay" class="countdown-overlay" aria-live="assertive" hidden>
+          <span id="countdown-number">3</span>
+        </div>
+
+        <!-- The match report overlays the board after all eight rounds. -->
+        <section id="results-screen" class="board-overlay results-screen" aria-live="polite" hidden>
+          <div id="solo-results-content" class="results-content">
+            <h2 id="final-title">Baited</h2>
+            <p class="results-score"><strong id="final-score">0</strong><span>points</span></p>
+            <p id="final-correct">0 out of 8 correct</p>
+            <ol id="round-marks" class="round-marks" aria-label="Round results"></ol>
+            <p id="average-answer-time">Average answer time: —</p>
+            <section id="scouting-report" class="scouting-report" aria-label="Scouting Report on You">
+              <h3>Scouting Report on You</h3>
+              <p id="scouting-best-read">Best read: —</p>
+              <p id="scouting-weakness">Biggest weakness: —</p>
+              <p id="scouting-slowest-zone">Slowest zone: —</p>
+            </section>
+            <button id="play-again-button" class="primary-button" type="button">Play Again</button>
+          </div>
+          <div id="duel-results-content" class="results-content duel-results" hidden>
+            <h2 id="duel-winner">Player 1 wins!</h2>
+            <div class="duel-final-scores">
+              <p class="player-one-text">Player 1 <strong id="player-one-final-score">0</strong></p>
+              <p class="player-two-text">Player 2 <strong id="player-two-final-score">0</strong></p>
+            </div>
+            <div class="duel-final-marks">
+              <div><p class="player-one-text">Player 1</p><ol id="player-one-round-marks" class="round-marks" aria-label="Player 1 round results"></ol></div>
+              <div><p class="player-two-text">Player 2</p><ol id="player-two-round-marks" class="round-marks" aria-label="Player 2 round results"></ol></div>
+            </div>
+            <div class="mode-buttons">
+              <button id="rematch-button" class="primary-button" type="button">Rematch</button>
+              <button id="main-menu-button" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

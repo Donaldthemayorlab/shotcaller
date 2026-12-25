@@ -1,0 +1,1172 @@
+/* Keep the whole game inside the visible browser window. */
+html {
+  height: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: clamp(0.5rem, 2vh, 1.25rem);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #111827;
+  color: #f9fafb;
+  font-family: system-ui, sans-serif;
+}
+
+/* Stack the heading and active screen in a centered, full-height column. */
+.app-shell {
+  width: min(100%, 72rem);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* Keep the title prominent while reserving most of the window for the map. */
+h1 {
+  flex: 0 0 auto;
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.8rem, 5vh, 3rem);
+}
+
+/* Center the first-screen message and Start button. */
+.start-screen {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.start-screen p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+/* Use remaining height for the progress information, map, and keyboard hint. */
+.game-screen {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(0.25rem, 1vh, 0.6rem);
+}
+
+/* Keep the round and score easy to scan above the map. */
+.scoreboard {
+  width: min(100%, 56rem);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex: 0 0 auto;
+}
+
+.scoreboard strong {
+  font-size: clamp(0.95rem, 2.5vh, 1.2rem);
+}
+
+/* Make status text easy to spot above the map. */
+.game-message {
+  min-height: 1.3em;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: clamp(0.95rem, 2.5vh, 1.2rem);
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+/* The inner fill scales from full to empty as the answer deadline approaches. */
+.timer-track {
+  width: min(80%, 24rem);
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #334155;
+  flex: 0 0 auto;
+}
+
+.timer-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #38bdf8;
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Shrink the map to fit the available height and preserve its drawing ratio. */
+#map-canvas {
+  display: block;
+  width: min(100%, 900px, calc(160.7vh - 240px));
+  height: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  border: 2px solid #475569;
+  border-radius: 0.75rem;
+  background: #182b36;
+  cursor: pointer;
+}
+
+.keyboard-hint {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  flex: 0 0 auto;
+}
+
+/* Center the end-of-game summary and the option to start over. */
+.results-screen {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+}
+
+.results-screen h2,
+.results-screen p {
+  margin: 0;
+}
+
+/* Share clear, high-contrast button styling across all controls. */
+button {
+  min-height: 2.75rem;
+  padding: 0.65rem 1.25rem;
+  border: 1px solid #64748b;
+  border-radius: 0.5rem;
+  background: #263548;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Give the main actions a brighter color so they are easy to find. */
+.primary-button {
+  border-color: #2563eb;
+  background: #2563eb;
+}
+
+/* Show keyboard focus clearly and indicate when a choice is unavailable. */
+button:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 3px;
+}
+
+/* The hidden attribute must win over the screen's flex display style. */
+[hidden] {
+  display: none !important;
+}
+
+/* Give the map more room on short landscape screens. */
+@media (max-height: 650px) {
+  body {
+    padding: 0.35rem 0.75rem;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+  }
+
+}
+
+/* A dark, warm backdrop makes the board frame feel like a coach's room. */
+body {
+  background: radial-gradient(ellipse at 50% 35%, #36433c 0%, #202923 65%, #151b17 100%);
+  color: #f7f0dd;
+  font-family: system-ui, sans-serif;
+}
+
+.app-shell {
+  width: min(100%, 76rem);
+}
+
+/* Use local handwritten-style fallbacks only; no online fonts are loaded. */
+.app-header {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(2.8rem, 7vh, 4.5rem);
+}
+
+.app-header h1 {
+  margin: 0;
+  color: #f6edcf;
+  font-family: "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive;
+  font-size: clamp(2rem, 6vh, 3.8rem);
+  font-weight: 900;
+  letter-spacing: 0.025em;
+  line-height: 1;
+  text-shadow: 2px 3px 0 #111a15;
+  transform: rotate(-2deg);
+}
+
+.mute-button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  min-height: 2.4rem;
+  padding: 0.45rem 0.75rem;
+  border-color: #697467;
+  border-radius: 999px;
+  background: #303b33;
+  color: #f6edcf;
+  font-size: 0.88rem;
+  transform: translateY(-50%);
+}
+
+/* Frame the start and results screens like a coach's magnetic tactics board. */
+.start-screen,
+.results-screen {
+  width: min(100%, 38rem);
+  flex: 1 1 auto;
+  align-self: center;
+  justify-content: center;
+  padding: clamp(1.4rem, 5vw, 3rem);
+  border: 1px solid rgba(246, 237, 207, 0.24);
+  border-radius: 1.3rem;
+  background: linear-gradient(145deg, rgba(67, 80, 68, 0.96), rgba(38, 48, 41, 0.96));
+  box-shadow: 0 1.4rem 3.5rem rgba(0, 0, 0, 0.28), inset 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.start-screen p,
+.results-screen p {
+  color: #e6dfc9;
+  font-size: clamp(1rem, 2.6vh, 1.25rem);
+}
+
+.start-screen .screen-note,
+.results-screen h2,
+.results-cheer {
+  font-family: "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive;
+}
+
+.start-screen .screen-note {
+  font-size: clamp(1.2rem, 3.4vh, 1.65rem);
+}
+
+/* Treat the progress labels as notes pinned above the whiteboard. */
+.game-screen {
+  gap: clamp(0.2rem, 0.8vh, 0.55rem);
+  transition: opacity 380ms ease, transform 380ms ease;
+}
+
+.game-screen.round-transition {
+  opacity: 0.4;
+  transform: translateY(5px) scale(0.995);
+}
+
+.scoreboard {
+  width: min(100%, 56rem);
+  color: #f6edcf;
+}
+
+.scoreboard strong {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid rgba(246, 237, 207, 0.2);
+  border-radius: 999px;
+  background: rgba(15, 23, 18, 0.3);
+}
+
+.game-message {
+  color: #fff5d8;
+  font-family: "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive;
+  font-size: clamp(1rem, 2.7vh, 1.3rem);
+}
+
+.timer-track {
+  height: 0.48rem;
+  background: rgba(245, 240, 223, 0.2);
+}
+
+.timer-fill {
+  background: #efbd55;
+}
+
+/* The canvas remains a 900:560 map inside a chunky, rounded dark frame. */
+.board-frame {
+  position: relative;
+  display: flex;
+  width: min(100%, 900px, calc(160.7vh - 280px));
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 9px solid #30291f;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #70583c, #483b2c);
+  box-shadow: 0 0.7rem 1.8rem rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+}
+
+#map-canvas {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  flex: 0 1 auto;
+  border: 0;
+  border-radius: 0.25rem;
+  background: #f5f0df;
+  box-shadow: inset 0 0 12px rgba(50, 45, 31, 0.12);
+  cursor: crosshair;
+}
+
+.countdown-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 9px;
+  display: grid;
+  place-items: center;
+  border-radius: 0.35rem;
+  background: rgba(29, 38, 31, 0.18);
+  pointer-events: none;
+}
+
+.countdown-overlay span {
+  display: grid;
+  width: clamp(4.5rem, 15vw, 8rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 4px solid #314944;
+  border-radius: 50%;
+  background: rgba(249, 244, 224, 0.94);
+  color: #294b44;
+  font-family: "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive;
+  font-size: clamp(3rem, 12vw, 6rem);
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 8px 18px rgba(27, 38, 31, 0.3);
+}
+
+.count-pop {
+  animation: count-pop 420ms ease-out both;
+}
+
+@keyframes count-pop {
+  from { opacity: 0.25; transform: scale(1.28) rotate(-8deg); }
+  to { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+.keyboard-hint {
+  color: #d3d9cd;
+  font-size: clamp(0.75rem, 1.9vh, 0.9rem);
+}
+
+button {
+  border-color: #82907d;
+  border-radius: 0.7rem;
+  background: #39483c;
+  color: #fff8df;
+  font-weight: 700;
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+button:hover {
+  background: #4a5d4c;
+  transform: translateY(-1px);
+}
+
+.mute-button:hover {
+  transform: translateY(calc(-50% - 1px));
+}
+
+.primary-button {
+  min-width: 9rem;
+  border: 2px solid #d5ac58;
+  background: #b57932;
+  color: #fff7e2;
+  font-family: "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive;
+  font-size: 1.2rem;
+  box-shadow: 0 5px 0 #70491f;
+}
+
+.primary-button:hover {
+  background: #c58a40;
+  box-shadow: 0 6px 0 #70491f;
+}
+
+button:focus-visible {
+  outline: 3px solid #f5d875;
+  outline-offset: 3px;
+}
+
+@media (max-height: 650px) {
+  .app-header {
+    min-height: 2.4rem;
+  }
+
+  .app-header h1 {
+    font-size: 1.8rem;
+  }
+
+  .mute-button {
+    min-height: 2rem;
+    padding: 0.25rem 0.6rem;
+  }
+
+  .board-frame {
+    width: min(100%, 900px, calc(160.7vh - 280px));
+    padding: 4px;
+    border-width: 7px;
+  }
+
+  .game-screen {
+    gap: 0.18rem;
+  }
+
+  .keyboard-hint {
+    margin: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  body {
+    padding: 0.5rem;
+  }
+
+  .app-header {
+    justify-content: flex-start;
+    padding-left: 0.25rem;
+  }
+
+  .app-header h1 {
+    font-size: clamp(1.8rem, 8vw, 2.5rem);
+  }
+
+  .scoreboard strong {
+    padding-inline: 0.4rem;
+    font-size: 0.9rem;
+  }
+
+  .board-frame {
+    width: min(100%, calc(160.7vh - 280px));
+  }
+}
+
+/* Give the two game modes and each duelist clear, consistent visual cues. */
+.mode-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(0.45rem, 2vw, 1rem);
+}
+
+.start-screen .mode-buttons button,
+.duel-results .mode-buttons button {
+  min-width: clamp(6.5rem, 16vw, 9rem);
+}
+
+.duel-button {
+  border-color: #e58b39;
+  background: #b96c28;
+  box-shadow: 0 5px 0 #70421f;
+}
+
+.duel-button:hover {
+  background: #ce7b32;
+}
+
+.duel-key-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  color: #263d38;
+  font-size: clamp(0.72rem, 1.6vw, 0.95rem);
+  font-weight: 700;
+}
+
+.duel-key-legend small {
+  flex-basis: 100%;
+  font-size: 0.9em;
+  font-weight: 500;
+}
+
+.player-one-text {
+  color: #205fae !important;
+}
+
+.player-two-text {
+  color: #aa5a17 !important;
+}
+
+.scoreboard .player-one-text,
+.scoreboard .player-two-text {
+  border-color: currentColor;
+}
+
+.results-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.35rem, 1.3vh, 0.8rem);
+  width: 100%;
+}
+
+.duel-results h2 {
+  white-space: nowrap;
+}
+
+.duel-final-scores {
+  display: flex;
+  justify-content: center;
+  gap: clamp(1rem, 5vw, 3rem);
+}
+
+.duel-final-scores p,
+.duel-final-marks p {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: clamp(0.8rem, 1.8vw, 1.1rem);
+  font-weight: 700;
+}
+
+.duel-final-scores strong {
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  font-weight: 400;
+}
+
+.duel-final-marks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.5rem, 2vw, 1.5rem);
+  width: min(100%, 42rem);
+}
+
+.duel-final-marks > div {
+  min-width: 0;
+}
+
+.duel-final-marks p {
+  justify-content: center;
+  margin: 0 0 0.2rem;
+}
+
+.duel-final-marks .round-marks {
+  gap: clamp(0.12rem, 0.5vw, 0.4rem);
+}
+
+.duel-final-marks .round-mark {
+  width: clamp(1.15rem, 2.8vw, 2rem);
+  border-width: 1px;
+  font-size: clamp(0.8rem, 1.6vw, 1.25rem);
+}
+
+.duel-results .mode-buttons button {
+  margin-top: 0.1rem;
+}
+
+@media (max-width: 480px) {
+  .duel-key-legend {
+    gap: 0.2rem 0.65rem;
+  }
+
+  .duel-final-scores {
+    gap: 0.8rem;
+  }
+
+  .duel-final-scores p {
+    gap: 0.25rem;
+    font-size: 0.78rem;
+  }
+
+  .duel-final-marks {
+    gap: 0.25rem;
+  }
+
+  .duel-final-marks .round-mark {
+    width: clamp(1rem, 4.5vw, 1.35rem);
+    font-size: 0.75rem;
+  }
+}
+
+/* Keep the Solo scouting summary readable without crowding the result board. */
+.scouting-report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  width: min(100%, 36rem);
+  padding: 0.4rem 0.75rem;
+  border: 1px solid rgba(32, 61, 52, 0.28);
+  border-radius: 0.55rem;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.scouting-report h3 {
+  margin: 0;
+  color: #203d34;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(0.85rem, 1.8vw, 1.05rem);
+  font-weight: 400;
+}
+
+.results-screen .scouting-report p {
+  color: #263d38;
+  font-size: clamp(0.72rem, 1.45vw, 0.9rem);
+  line-height: 1.15;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Use the bundled handwritten font for display text without a network request. */
+@font-face {
+  font-family: "Permanent Marker";
+  src: url("Permanent_Marker/PermanentMarker-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Let the single board occupy almost all available height on larger screens. */
+.app-shell {
+  width: min(100%, 80rem);
+  height: 100%;
+  justify-content: center;
+}
+
+.board-frame {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: min(100%, 1200px, calc(160.7dvh - 64px));
+  height: auto;
+  aspect-ratio: 900 / 560;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 10px solid #30291f;
+  border-radius: 1rem;
+  background: #f5f0df;
+  box-shadow: 0 0.7rem 1.8rem rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  transition: opacity 380ms ease, transform 380ms ease;
+}
+
+.board-frame.round-transition {
+  opacity: 0.35;
+  transform: scale(0.995);
+}
+
+#map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #f5f0df;
+  cursor: crosshair;
+}
+
+.app-header {
+  position: absolute;
+  z-index: 5;
+  inset: 0.8rem 0.8rem auto auto;
+  width: auto;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.mute-button {
+  position: static;
+  min-height: 2.4rem;
+  pointer-events: auto;
+  transform: none;
+}
+
+.mute-button:hover {
+  transform: translateY(-1px);
+}
+
+.board-overlay {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: clamp(1rem, 4vw, 3rem);
+  text-align: center;
+}
+
+.start-screen,
+.results-screen {
+  width: auto;
+  flex: none;
+  align-self: stretch;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.start-screen {
+  gap: clamp(0.5rem, 2vh, 1.2rem);
+  background: rgba(245, 240, 223, 0.36);
+  color: #233d35;
+}
+
+.start-screen h1,
+.results-screen h2 {
+  margin: 0;
+  color: #203d34;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(3rem, 9vw, 7rem);
+  font-weight: 400;
+  line-height: 1;
+  text-shadow: 2px 3px 0 rgba(245, 240, 223, 0.85);
+  transform: rotate(-2deg);
+}
+
+.start-screen .screen-note,
+.results-screen p {
+  margin: 0;
+  color: #263d38;
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.9rem, 2.2vw, 1.3rem);
+  font-weight: 600;
+  text-shadow: 0 1px rgba(255, 255, 255, 0.65);
+}
+
+.start-screen .primary-button,
+.results-screen .primary-button {
+  margin-top: 0.5rem;
+}
+
+.game-screen {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: block;
+  width: auto;
+  min-height: 0;
+  flex: none;
+  pointer-events: none;
+  text-align: center;
+  transition: none;
+}
+
+.scoreboard {
+  position: absolute;
+  top: 0.7rem;
+  left: 1rem;
+  right: 7.5rem;
+  width: auto;
+  color: #243b34;
+}
+
+.scoreboard strong {
+  background: rgba(249, 246, 232, 0.88);
+  border-color: rgba(49, 67, 55, 0.25);
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.75rem, 1.5vw, 1.05rem);
+}
+
+.game-message {
+  position: absolute;
+  top: 3.1rem;
+  left: 50%;
+  width: min(80%, 34rem);
+  min-height: 0;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.4rem;
+  background: rgba(249, 246, 232, 0.88);
+  color: #213b34;
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.8rem, 1.7vw, 1.1rem);
+  transform: translateX(-50%);
+}
+
+.timer-track {
+  position: absolute;
+  top: 5.6rem;
+  left: 50%;
+  width: min(42%, 24rem);
+  height: 0.45rem;
+  background: rgba(38, 59, 52, 0.28);
+  transform: translateX(-50%);
+}
+
+.keyboard-hint {
+  position: absolute;
+  bottom: 0.55rem;
+  left: 50%;
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(249, 246, 232, 0.88);
+  color: #253d36;
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.68rem, 1.4vw, 0.9rem);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.countdown-overlay {
+  z-index: 4;
+  inset: 0;
+  border-radius: 0;
+  background: rgba(29, 38, 31, 0.22);
+}
+
+.results-screen {
+  gap: clamp(0.35rem, 1.3vh, 0.8rem);
+  background: rgba(245, 240, 223, 0.94);
+  color: #203d34;
+}
+
+.results-screen h2 {
+  font-size: clamp(2.4rem, 6vw, 4.8rem);
+}
+
+.results-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.results-screen .results-score strong {
+  color: #203d34;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.results-screen .results-score span {
+  font-size: clamp(0.9rem, 2vw, 1.25rem);
+  font-weight: 700;
+}
+
+.round-marks {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.35rem, 1.5vw, 1rem);
+  margin: 0.2rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.round-mark {
+  display: grid;
+  width: clamp(2rem, 5vw, 3.2rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  font-weight: 800;
+}
+
+.round-mark.correct {
+  color: #25844d;
+}
+
+.round-mark.incorrect {
+  color: #c93631;
+}
+
+.results-screen #final-correct,
+.results-screen #average-answer-time {
+  font-size: clamp(0.82rem, 1.8vw, 1.05rem);
+}
+
+.primary-button {
+  font-family: "Permanent Marker", system-ui, sans-serif;
+}
+
+@media (max-height: 650px) {
+  .board-frame {
+    width: min(100%, 1200px, calc(160.7dvh - 44px));
+  }
+
+  .board-overlay {
+    gap: 0.35rem;
+    padding: 0.7rem;
+  }
+
+  .start-screen h1 {
+    font-size: clamp(2.5rem, 8vh, 4.2rem);
+  }
+
+  .results-screen h2 {
+    font-size: clamp(2.2rem, 7vh, 3.8rem);
+  }
+
+  .game-message {
+    top: 2.6rem;
+  }
+
+  .timer-track {
+    top: 4.8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .board-frame {
+    width: min(100%, calc(160.7dvh - 48px));
+  }
+
+  .app-header {
+    inset: 0.4rem 0.4rem auto auto;
+  }
+
+  .mute-button {
+    min-height: 2rem;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.75rem;
+  }
+
+  .scoreboard {
+    top: 0.35rem;
+    left: 0.4rem;
+    right: 6.3rem;
+  }
+
+  .game-message {
+    top: 2.2rem;
+  }
+
+  .timer-track {
+    top: 4.2rem;
+  }
+
+  .keyboard-hint {
+    bottom: 0.25rem;
+  }
+
+  .results-screen {
+    gap: 0.3rem;
+    padding: 0.35rem;
+  }
+
+  .results-screen h2 {
+    font-size: clamp(1.7rem, 6vw, 2.1rem);
+    white-space: nowrap;
+  }
+
+  .results-screen .results-score strong {
+    font-size: clamp(2rem, 7vw, 2.6rem);
+  }
+
+  .round-marks {
+    gap: 0.25rem;
+  }
+
+  .round-mark {
+    width: clamp(1.55rem, 4.5vw, 1.9rem);
+  }
+
+  .results-screen .primary-button {
+    min-height: 2.3rem;
+    margin-top: 0.15rem;
+    padding: 0.35rem 0.8rem;
+    font-size: 1rem;
+  }
+}
+
+/* Compress the start card and score row before the map gets too narrow. */
+@media (max-width: 480px) {
+  .board-overlay.start-screen {
+    gap: 0.3rem;
+    padding: 0.45rem;
+  }
+
+  .start-screen h1 {
+    font-size: clamp(2rem, 9.5vw, 2.5rem);
+  }
+
+  .start-screen .screen-note {
+    font-size: 0.82rem;
+  }
+
+  .start-screen .mode-buttons button {
+    min-height: 2.2rem;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.95rem;
+  }
+
+  .duel-key-legend {
+    gap: 0.1rem 0.45rem;
+    font-size: 0.68rem;
+  }
+
+  .duel-key-legend span,
+  .duel-key-legend small {
+    white-space: nowrap;
+  }
+
+  .duel-key-legend small {
+    font-size: 0.62rem;
+  }
+
+  .scoreboard {
+    gap: 0.3rem;
+  }
+
+  .scoreboard strong {
+    white-space: nowrap;
+  }
+
+  .game-message {
+    top: 3rem;
+  }
+
+  .timer-track {
+    top: 4.7rem;
+  }
+
+  #solo-results-content {
+    gap: 0.15rem;
+  }
+
+  #solo-results-content h2 {
+    font-size: 1.35rem;
+  }
+
+  #solo-results-content .results-score strong {
+    font-size: 1.7rem;
+  }
+
+  #solo-results-content #final-correct,
+  #solo-results-content #average-answer-time {
+    font-size: 0.68rem;
+  }
+
+  #solo-results-content .round-marks {
+    gap: 0.15rem;
+    margin: 0;
+  }
+
+  #solo-results-content .round-mark {
+    width: clamp(1.25rem, 5vw, 1.5rem);
+    font-size: 0.9rem;
+  }
+
+  .scouting-report {
+    gap: 0.05rem;
+    padding: 0.2rem 0.35rem;
+  }
+
+  .scouting-report h3 {
+    font-size: 0.72rem;
+  }
+
+  .results-screen .scouting-report p {
+    font-size: 0.62rem;
+    line-height: 1.05;
+  }
+
+  #solo-results-content .primary-button {
+    min-height: 2rem;
+    margin-top: 0.05rem;
+    padding: 0.2rem 0.65rem;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 360px) {
+  #solo-results-content {
+    gap: 0;
+  }
+
+  #solo-results-content h2 {
+    font-size: 1.1rem;
+  }
+
+  #solo-results-content .results-score strong {
+    font-size: 1.35rem;
+  }
+
+  #solo-results-content .results-score span,
+  #solo-results-content #final-correct,
+  #solo-results-content #average-answer-time {
+    font-size: 0.6rem;
+  }
+
+  #solo-results-content .round-mark {
+    width: 1rem;
+    font-size: 0.7rem;
+  }
+
+  #solo-results-content .scouting-report {
+    gap: 0;
+    padding: 0.1rem 0.25rem;
+  }
+
+  #solo-results-content .scouting-report h3 {
+    font-size: 0.65rem;
+  }
+
+  #solo-results-content .scouting-report p {
+    font-size: 0.58rem;
+  }
+
+  #solo-results-content .primary-button {
+    min-height: 1.5rem;
+    margin: 0;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-height: 460px) and (min-width: 481px) {
+  #solo-results-content {
+    gap: 0.15rem;
+  }
+
+  #solo-results-content h2 {
+    font-size: 1.8rem;
+  }
+
+  #solo-results-content .results-score strong {
+    font-size: 2rem;
+  }
+
+  #solo-results-content .round-mark {
+    width: 1.8rem;
+  }
+
+  #solo-results-content .primary-button {
+    min-height: 2rem;
+    margin-top: 0.1rem;
+    padding: 0.25rem 0.8rem;
+  }
+}
