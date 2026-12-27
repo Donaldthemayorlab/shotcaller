@@ -2352,3 +2352,29 @@ body {
 .game-message.scouting-message {
   width: min(70%, 34rem);
 }
+/* ===== TOP BAR: sized from the board, so it stays above the zones ===== */
+.board-frame { container-type: size; }
+.game-screen .scoreboard { top: 1cqh; left: 1cqw; right: calc(1cqw + 50px); height: 7cqh; align-items: center; justify-content: space-between; gap: 0; }
+.game-screen .scoreboard strong { padding: 0.5cqh 1cqw; font-size: clamp(10px, 2.9cqh, 20px); line-height: 1.2; }
+.game-screen .call-meter { top: 1cqh; left: 50%; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.8cqw; min-width: 0; height: 7cqh; box-sizing: border-box; padding: 0 1.2cqw; white-space: nowrap; }
+.game-screen .call-value-caption { display: none; }
+.game-screen #call-points { font-size: 5.8cqh; line-height: 1; min-width: 3ch; text-align: center; }
+.game-screen .streak-display { font-size: clamp(9px, 2.3cqh, 16px); }
+.game-screen .duel-streak-display:not([hidden]) { display: contents; }
+.game-screen .duel-streak-display > span { font-size: 0; }
+.game-screen .duel-streak-display > span strong { font-size: clamp(9px, 2.3cqh, 16px); }
+.game-screen .duel-streak-display .player-one-text { order: -1; }
+.game-screen .game-message, .game-screen .game-message.scouting-message { top: 8.6cqh; width: 60%; box-sizing: border-box; padding: 0 1cqw; font-size: clamp(9px, 2.9cqh, 20px); line-height: 4.2cqh; white-space: nowrap; }
+.game-screen .timer-track { top: 13.3cqh; width: 40%; height: 0.8cqh; }
+.game-screen .scoreboard:has(#player-one-score:not([hidden])) #round-label { position: absolute; top: 7.4cqh; left: 0; }
+.game-screen .game-message.scouting-message { width: 84%; }
+@media (orientation: portrait) {
+  .game-screen .scoreboard { top: 0.6cqh; height: 4.8cqh; }
+  .game-screen .scoreboard strong { padding: 0.3cqh 1.2cqw; font-size: clamp(9px, 2.9cqw, 16px); }
+  .game-screen .call-meter { top: 0.6cqh; left: 43.8cqw; height: 4.8cqh; padding: 0 1.5cqw; gap: 1.2cqw; }
+  .game-screen #call-points { font-size: 3.7cqh; }
+  .game-screen .streak-display, .game-screen .duel-streak-display > span strong { font-size: clamp(8px, 2.5cqw, 14px); }
+  .game-screen .game-message, .game-screen .game-message.scouting-message { top: 5.9cqh; width: 66%; font-size: clamp(9px, 3cqw, 16px); line-height: 1.3; white-space: normal; }
+  .game-screen .timer-track { top: 10.2cqh; height: 0.6cqh; }
+  .game-screen .scoreboard:has(#player-one-score:not([hidden])) #round-label { top: 7.6cqh; }
+}
