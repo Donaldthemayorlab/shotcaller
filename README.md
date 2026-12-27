@@ -51,9 +51,9 @@ There is no build step, server, or dependency installation required. Keep `style
 - `index.html` — page structure and game screens.
 - `style.css` — whiteboard appearance and responsive layout.
 - `game.js` — rounds, movement, answers, scoring, and sound effects.
-- `PermanentMarker-Regular.ttf` and `Permanent_Marker/` — bundled local font files used for the handwritten title style.
-- `LICENSE` — MIT license for the project.
-- `LICENSE.txt` — existing license for the bundled font; kept separate from the project license.
+- `Permanent_Marker/PermanentMarker-Regular.ttf` — the local handwritten font used by the game.
+- `Permanent_Marker/FONT-LICENSE.txt` — Apache License 2.0 for the bundled font only.
+- `LICENSE` — MIT License for the Shotcaller project, copyright Ezeh Donald, 2026.
 
 ## Tools
 
@@ -61,4 +61,4 @@ The project was made with JetBrains WebStorm, JetBrains Air, and Junie.
 
 ## License
 
-The project is provided under the MIT License; see `LICENSE`. The bundled font has its own license in `LICENSE.txt`.
+Shotcaller’s code and project files are provided under the MIT License in `LICENSE`. The bundled Permanent Marker font is separately provided under the Apache License 2.0; see `Permanent_Marker/FONT-LICENSE.txt`.
