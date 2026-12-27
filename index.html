@@ -30,10 +30,12 @@
         <!-- This title card overlays a looping sample game on the whiteboard. -->
         <section id="start-screen" class="board-overlay start-screen">
           <h1>Shotcaller</h1>
-          <p class="screen-note">Watch the team move, then call their target.</p>
+          <p class="screen-note">Call their target while they move — earlier calls are worth more.</p>
+          <p id="attract-prompt" class="attract-prompt" hidden>Press any key or tap to play</p>
           <div class="mode-buttons">
             <button id="start-button" class="primary-button" type="button">Solo</button>
             <button id="duel-button" class="primary-button duel-button" type="button">Duel</button>
+            <button id="leaderboard-button" type="button">Leaderboard</button>
           </div>
           <p class="duel-key-legend"><span class="player-one-text">Player 1: A / S / D</span><span class="player-two-text">Player 2: J / K / L</span><small>Keys match zones A, B, C from left to right.</small></p>
         </section>
@@ -46,8 +48,17 @@
             <strong id="player-one-score" class="player-one-text" hidden>Player 1: <span id="player-one-score-label">0</span></strong>
             <strong id="player-two-score" class="player-two-text" hidden>Player 2: <span id="player-two-score-label">0</span></strong>
           </div>
-          <p id="game-message" class="game-message" aria-live="polite">Watch the movement.</p>
-          <div id="timer-track" class="timer-track" role="progressbar" aria-label="Time left to answer" aria-valuemin="0" aria-valuemax="3000" aria-valuenow="3000" hidden>
+          <div id="call-meter" class="call-meter" aria-label="Points available for this call" hidden>
+            <span class="call-value-caption">CALL VALUE</span>
+            <strong id="call-points">200</strong>
+            <p id="solo-streak-display" class="streak-display">Streak <span id="solo-streak-label">0 · x1</span></p>
+            <div id="duel-streak-display" class="duel-streak-display" hidden>
+              <span class="player-one-text">P1 streak <strong id="player-one-streak-label">0 · x1</strong></span>
+              <span class="player-two-text">P2 streak <strong id="player-two-streak-label">0 · x1</strong></span>
+            </div>
+          </div>
+          <p id="game-message" class="game-message" aria-live="polite">Call a zone while the magnets move!</p>
+          <div id="timer-track" class="timer-track" role="progressbar" aria-label="Call window remaining" aria-valuemin="0" aria-valuemax="4500" aria-valuenow="4500" hidden>
             <div id="timer-fill" class="timer-fill"></div>
           </div>
           <p id="keyboard-hint" class="keyboard-hint">Click a zone or press A, B, or C to answer.</p>
@@ -86,11 +97,16 @@
             <p id="average-answer-time">Average answer time: —</p>
             <section id="scouting-report" class="scouting-report" aria-label="Scouting Report on You">
               <h3>Scouting Report on You</h3>
+              <p id="scouting-calling-style">Calling style: —</p>
               <p id="scouting-best-read">Best read: —</p>
               <p id="scouting-weakness">Biggest weakness: —</p>
               <p id="scouting-slowest-zone">Slowest zone: —</p>
+              <p id="scouting-tip">Tip: —</p>
             </section>
-            <button id="play-again-button" class="primary-button" type="button">Play Again</button>
+            <div class="mode-buttons result-actions">
+              <button id="play-again-button" class="primary-button" type="button">Play Again</button>
+              <button id="results-leaderboard-button" type="button">Leaderboard</button>
+            </div>
           </div>
           <div id="duel-results-content" class="results-content duel-results" hidden>
             <h2 id="duel-winner">Player 1 wins!</h2>
@@ -105,6 +121,40 @@
             <div class="mode-buttons">
               <button id="rematch-button" class="primary-button" type="button">Rematch</button>
               <button id="main-menu-button" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Show saved local scores, either from the menu or after a new score is entered. -->
+        <section id="leaderboard-screen" class="board-overlay leaderboard-screen" aria-live="polite" hidden>
+          <h2>Leaderboard</h2>
+          <ol id="leaderboard-list" class="leaderboard-list" aria-label="Top ten scores"></ol>
+          <p id="leaderboard-empty" class="leaderboard-empty" hidden>No scores yet. Play Solo to set a record.</p>
+          <p id="attract-leaderboard-prompt" class="attract-prompt" hidden>Press any key or tap to play</p>
+          <button id="leaderboard-back-button" type="button">Back to menu</button>
+        </section>
+
+        <!-- Ask for initials only after a Solo score makes the top ten. -->
+        <section id="name-entry-screen" class="board-overlay name-entry-screen" aria-live="polite" hidden>
+          <h2>New High Score!</h2>
+          <p>Enter three letters for the leaderboard.</p>
+          <p id="high-score-entry-label" class="high-score-entry-label"></p>
+          <p id="initials-preview" class="initials-preview" aria-label="Your initials">___</p>
+          <div id="initials-buttons" class="initials-buttons" aria-label="Choose an initial"></div>
+          <div class="mode-buttons initials-actions">
+            <button id="initials-delete-button" type="button" aria-label="Delete the last letter">⌫ Delete</button>
+            <button id="initials-save-button" class="primary-button" type="button" disabled>Save Score</button>
+          </div>
+        </section>
+
+        <!-- Require a deliberate confirmation before staff erase saved scores. -->
+        <section id="staff-confirmation" class="staff-confirmation" role="alertdialog" aria-modal="true" aria-labelledby="staff-confirmation-title" hidden>
+          <div class="staff-confirmation-card">
+            <h2 id="staff-confirmation-title">Clear leaderboard?</h2>
+            <p id="staff-confirmation-message">This removes all saved top-ten scores from this browser.</p>
+            <div class="mode-buttons">
+              <button id="staff-clear-button" class="danger-button" type="button">Clear leaderboard</button>
+              <button id="staff-cancel-button" type="button">Cancel</button>
             </div>
           </div>
         </section>

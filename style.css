@@ -1881,3 +1881,474 @@ body {
     font-size: 0.75rem;
   }
 }
+
+/* Booth score and name screens use the same local whiteboard as the game. */
+.leaderboard-screen,
+.name-entry-screen {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.3rem, 1.2vh, 0.8rem);
+  padding: clamp(0.5rem, 2.2vw, 1.5rem);
+  border: 0;
+  border-radius: 0;
+  background: rgba(245, 240, 223, 0.97);
+  color: #203d34;
+  text-align: center;
+}
+
+.leaderboard-screen h2,
+.name-entry-screen h2 {
+  margin: 0;
+  color: #203d34;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(1.7rem, 5vh, 3rem);
+  line-height: 1;
+}
+
+.leaderboard-list {
+  display: flex;
+  width: min(100%, 34rem);
+  min-height: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(0.15rem, 0.55vh, 0.35rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaderboard-row {
+  display: grid;
+  min-height: clamp(1.6rem, 4.1vh, 2.15rem);
+  grid-template-columns: 2.5rem 1fr 5.5rem;
+  align-items: center;
+  padding: 0.08rem 0.55rem;
+  border: 1px solid rgba(32, 61, 52, 0.2);
+  border-radius: 0.45rem;
+  background: rgba(255, 255, 255, 0.62);
+  color: #203d34;
+  font-size: clamp(0.9rem, 2.4vh, 1.2rem);
+  font-weight: 700;
+  text-align: left;
+}
+
+.leaderboard-row.new-entry {
+  border: 2px solid #22804a;
+  background: #d7f0d9;
+  box-shadow: 0 0 0 2px rgba(34, 128, 74, 0.16);
+}
+
+.leaderboard-rank {
+  color: #63756a;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-initials {
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: 1.12em;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.leaderboard-points {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.leaderboard-empty,
+.leaderboard-screen .attract-prompt,
+.name-entry-screen > p {
+  margin: 0;
+  color: #40594d;
+  font-size: clamp(0.8rem, 2.2vh, 1.05rem);
+}
+
+.leaderboard-screen > button,
+.name-entry-screen .mode-buttons button {
+  min-height: 2.7rem;
+  padding: 0.35rem 0.9rem;
+  color: #203d34;
+}
+
+.name-entry-screen {
+  gap: clamp(0.2rem, 0.8vh, 0.6rem);
+}
+
+.high-score-entry-label {
+  font-weight: 800;
+}
+
+.initials-preview {
+  min-height: 1.15em;
+  color: #203d34 !important;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(1.7rem, 5vh, 2.8rem) !important;
+  letter-spacing: 0.22em;
+  line-height: 1;
+}
+
+.initials-buttons {
+  display: grid;
+  width: min(100%, 40rem);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(0.15rem, 0.7vw, 0.45rem);
+}
+
+.initial-letter-button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.15rem;
+  border: 1px solid #516b5b;
+  border-radius: 0.5rem;
+  background: #e4ecdc;
+  color: #203d34;
+  font-size: clamp(1rem, 3vh, 1.3rem);
+  font-weight: 800;
+  touch-action: manipulation;
+}
+
+.initial-letter-button:hover,
+.initial-letter-button:focus-visible {
+  background: #cce4ce;
+}
+
+.initials-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.initials-actions button:disabled {
+  opacity: 0.5;
+}
+
+.start-screen.is-attracting {
+  gap: 1rem;
+  background: rgba(245, 240, 223, 0.32);
+}
+
+.start-screen.is-attracting > :not(h1):not(.attract-prompt) {
+  display: none;
+}
+
+.start-screen.is-attracting h1 {
+  color: #203d34;
+  text-shadow: 0 2px 6px rgba(245, 240, 223, 0.9);
+}
+
+.attract-prompt {
+  margin: 0;
+  color: #203d34;
+  font-size: clamp(0.85rem, 2.6vh, 1.2rem);
+  font-weight: 800;
+  text-shadow: 0 1px 5px #f5f0df;
+}
+
+.board-frame.attracting #map-canvas {
+  opacity: 0.58;
+}
+
+.staff-confirmation {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(20, 29, 23, 0.72);
+}
+
+.staff-confirmation-card {
+  display: flex;
+  width: min(100%, 30rem);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 2px solid #7d8b78;
+  border-radius: 0.9rem;
+  background: #f5f0df;
+  color: #203d34;
+  text-align: center;
+}
+
+.staff-confirmation-card h2,
+.staff-confirmation-card p {
+  margin: 0;
+}
+
+.staff-confirmation-card h2 {
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(1.35rem, 4vh, 2rem);
+}
+
+.staff-confirmation-card .mode-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.danger-button {
+  border-color: #8d2923;
+  background: #b83a30;
+  color: white;
+}
+
+@media (orientation: portrait) {
+  .leaderboard-screen,
+  .name-entry-screen {
+    gap: clamp(0.25rem, 1vh, 0.65rem);
+  }
+
+  .leaderboard-row {
+    grid-template-columns: 2.2rem 1fr 4.8rem;
+  }
+
+  .initials-buttons {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (pointer: coarse) {
+  .mute-button {
+    width: 44px;
+    height: 44px;
+    padding: 0.55rem;
+  }
+
+  .game-message {
+    top: 3.25rem;
+  }
+
+  .timer-track {
+    top: 4.55rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .leaderboard-screen,
+  .name-entry-screen {
+    gap: 0.15rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .leaderboard-screen h2,
+  .name-entry-screen h2 {
+    font-size: clamp(1.25rem, 5vh, 1.7rem);
+  }
+
+  .leaderboard-list {
+    gap: 0.08rem;
+  }
+
+  .leaderboard-row {
+    min-height: 1.35rem;
+    font-size: 0.78rem;
+  }
+
+  .leaderboard-screen > button,
+  .name-entry-screen .mode-buttons button {
+    min-height: 2rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .initials-preview {
+    font-size: 1.55rem !important;
+  }
+
+  .initials-buttons {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 0.12rem;
+  }
+
+  .initial-letter-button {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .initials-actions {
+    gap: 0.3rem;
+  }
+
+  .game-message {
+    top: 3.15rem;
+  }
+
+  .timer-track {
+    top: 4.35rem;
+  }
+}
+
+/* Make the live call value the clearest piece of information during a round. */
+.game-message {
+  top: 3.1rem;
+}
+
+.call-meter {
+  position: absolute;
+  z-index: 3;
+  top: 5.7rem;
+  left: 50%;
+  display: flex;
+  min-width: 7rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 0.12rem 0.6rem 0.2rem;
+  border: 2px solid rgba(47, 74, 61, 0.6);
+  border-radius: 0.65rem;
+  background: rgba(249, 246, 232, 0.94);
+  color: #203d34;
+  box-shadow: 0 3px 8px rgba(27, 38, 31, 0.18);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.call-value-caption {
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+#call-points {
+  color: #b94a27;
+  font-family: "Permanent Marker", system-ui, sans-serif;
+  font-size: clamp(2rem, 5vh, 2.7rem);
+  line-height: 0.96;
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-display,
+.duel-streak-display {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.duel-streak-display {
+  display: flex;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+.duel-streak-display strong {
+  color: inherit;
+}
+
+.timer-track {
+  top: 10.5rem;
+}
+
+.wrong-call-shake {
+  animation: wrong-call-shake 280ms ease-in-out;
+}
+
+.streak-celebration {
+  animation: streak-celebration 700ms ease-out;
+}
+
+@keyframes wrong-call-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-3px); }
+  40%, 80% { transform: translateX(3px); }
+}
+
+@keyframes streak-celebration {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(250, 203, 76, 0)); }
+  35% { filter: drop-shadow(0 0 18px rgba(250, 203, 76, 0.95)); }
+}
+
+@media (max-width: 480px) {
+  .scoreboard {
+    right: 3.2rem;
+  }
+
+  .scoreboard strong {
+    padding: 0.18rem 0.28rem;
+    font-size: clamp(0.58rem, 2.5vw, 0.75rem);
+  }
+
+  .game-message {
+    top: 1.8rem;
+    width: 76%;
+    font-size: clamp(0.7rem, 3.1vw, 0.84rem);
+  }
+
+  .call-meter {
+    top: 3rem;
+    padding: 0.1rem 0.45rem 0.14rem;
+  }
+
+  #call-points {
+    font-size: clamp(1.8rem, 7vw, 2.2rem);
+  }
+
+  .streak-display,
+  .duel-streak-display {
+    font-size: 0.61rem;
+  }
+
+  .timer-track {
+    top: 6.45rem;
+    width: 36%;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .game-message {
+    top: 1.65rem;
+  }
+
+  .call-meter {
+    top: 2.8rem;
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 0 0.3rem;
+    padding: 0.06rem 0.4rem 0.1rem;
+  }
+
+  .call-value-caption {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #call-points {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 1.8rem;
+  }
+
+  .streak-display,
+  .duel-streak-display {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 0.56rem;
+  }
+
+  .timer-track {
+    top: 5.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrong-call-shake,
+  .streak-celebration {
+    animation-duration: 1ms;
+  }
+}
+
+.game-message.scouting-message {
+  width: min(70%, 34rem);
+}

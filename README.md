@@ -1,18 +1,23 @@
 # Shotcaller
 
-Shotcaller is a small, browser-based tactics game. Watch magnets move across a coach's whiteboard, then decide which of the three zones they are attacking. It uses plain HTML, CSS, and JavaScript; there are no libraries or packages to install.
+Shotcaller is a small, browser-based tactics game. Call which of the three zones magnets are attacking while they move across a coach's whiteboard. It uses plain HTML, CSS, and JavaScript; there are no libraries or packages to install.
 
 ## How to play
 
-Choose a mode from the start screen. Each game has eight rounds, with a short countdown before the first one. Watch the magnets, then answer before the three-second timer runs out. The board reveals the target during the replay.
+Choose a mode from the start screen. Each game has eight rounds, with a short countdown before the first one. Call a zone any time while the magnets move or during the 1.5 seconds after they vanish. Each player gets one locked call per round, and the board reveals the target during a quick replay.
 
 ### Solo
 
 - Tap or click zone A, B, or C on the board, or press `A`, `B`, or `C` on a keyboard.
-- A correct answer earns 100 points plus a speed bonus of up to 100 points. A wrong answer or timeout earns no points.
-- The Solo Rival Coach uses five kinds of movement trick during the first five rounds: Late Turn, Decoy Turn, Split, Blackout, and Straight. Their order is shuffled. Later rounds favor tricks associated with missed or slower reads from this game.
+- The call value starts at 200 points, falls to 50 as the magnets vanish, then reaches 0 over the next 1.5 seconds. A correct call earns that value, multiplied by your streak: one correct call gives x1, two in a row give x1.5, and three or more give x2.
+- A wrong call loses 100 points (or the remaining score if it is lower); your score never goes below zero. No call earns 0 and resets the streak.
+- After a Solo call, the play pauses briefly, then quickly finishes and reveals the target. An incorrect call causes a small board shake; streaks get a larger celebration and rising synthesized sounds build tension during movement.
+- The Solo Rival Coach uses Late Turn, Decoy Turn, Split, Blackout, and Straight once each in shuffled order during rounds 1–5. It records each call's time, result, and trick, then shares a true timing finding before round 6.
+- In rounds 6–8, simple counts favor tricks that caused misses or slower calls. Early callers may see turns after their usual call time; players who mostly wait or miss calls see Straight plays more often. A trick never appears three rounds in a row, and turns still leave at least 0.4 seconds of visible movement.
 - Magnet movement speeds up a little after correct answers and slows down a little after wrong answers, within set limits.
-- The final screen shows the score, correct answers, round marks, average answer time, and a scouting report based on this game.
+- The final screen shows the score, correct answers, round marks, average answer time, and a scouting report based only on this game: calling style, best read, biggest weakness, slowest zone, and one tip.
+- A Solo score that makes the top ten can be saved using three initials. Type letters on a keyboard or tap the on-screen alphabet; the saved list is kept in this browser when local storage is available.
+- Use the **Leaderboard** button on the start screen to view the saved scores. The start screen alternates the sample play and leaderboard after 20 seconds without input; press a key or tap to return to the menu.
 
 ### Duel
 
@@ -23,7 +28,7 @@ Two people watch the same round and answer independently. On a keyboard, they sh
 | Player 1 | `A` | `S` | `D` |
 | Player 2 | `J` | `K` | `L` |
 
-Each player can lock in one answer per round. The other player cannot see that answer until both answers are revealed during the replay. Both players get the same scoring rule as Solo, and the final screen shows their scores, round marks, and the winner (or a tie).
+Each player can lock in one answer per round; the screen only says “Locked in” and does not show the choice. The play continues until both players have called or the call window ends, then both choices are revealed together. Each player gets the same call-value, penalty, and streak scoring as Solo, and the final screen shows their scores, round marks, and the winner (or a tie).
 
 On a touch screen, each player gets their own row of large A, B, and C buttons. Either player may tap while the other is choosing.
 
@@ -34,6 +39,12 @@ On a touch screen, each player gets their own row of large A, B, and C buttons. 
 3. Choose Solo or Duel and play. Use the speaker icon in the board's corner to mute or enable the generated sound effects. The board adapts to portrait and landscape screens.
 
 There is no build step, server, or dependency installation required. Keep `style.css`, `game.js`, and the bundled font files alongside `index.html` so the page can load them locally.
+
+## Booth controls
+
+- Results, initials entry, and the Get Ready countdown return to the start screen after 20 seconds without input. The match data is cleared, but saved leaderboard scores remain.
+- Staff can press `Ctrl+Shift+L` and confirm on screen to clear the leaderboard for this browser.
+- The game uses local files and browser storage only. It makes no internet requests after the page and its local files have loaded; if browser storage is blocked, play continues with scores held in memory for the current page session.
 
 ## Project files
 

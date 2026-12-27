@@ -14,18 +14,35 @@ const PORTRAIT_MAP_WIDTH = 560;
 const PORTRAIT_MAP_HEIGHT = 1200;
 const ZONE_RADIUS = 55;
 const DOT_RADIUS = 8;
-const ANSWER_TIME = 3000;
+const CALL_START_POINTS = 200;
+const CALL_POINTS_AT_VANISH = 50;
+const POST_VANISH_CALL_MS = 1500;
+const WRONG_CALL_PENALTY = 100;
+const STREAK_MULTIPLIERS = [1, 1.5, 2];
 const OBSERVED_DISTANCE = 0.58;
-const REPLAY_TIME = 1700;
-const NEXT_ROUND_DELAY = 1500;
+const REPLAY_TIME = 720;
+const SOLO_CALL_FREEZE_MS = 300;
+const SOLO_FAST_REPLAY_MS = 620;
+const RESULT_HOLD_MS = 650;
 const TRANSITION_MS = 380;
 const COUNTDOWN_MS = 3000;
 const SAMPLE_MS = 3600;
+const TENSION_TICK_MS = 480;
+const INACTIVITY_MS = 20000;
+const ATTRACT_SWAP_MS = 8000;
+const LEADERBOARD_LIMIT = 10;
+const LEADERBOARD_STORAGE_KEY = "shotcallerLeaderboardV1";
 // Solo movement gets a little faster after correct reads and slower after misses.
 const SOLO_SPEED_STEP = 0.04;
 const SOLO_MIN_SPEED = 0.84;
 const SOLO_MAX_SPEED = 1.16;
 const SOLO_POST_TURN_MS = 400;
+const SOLO_TURN_AFTER_CALL_MS = 100;
+const SOLO_BASE_LATE_TURN_FRACTION = 0.5;
+const RIVAL_MISS_WEIGHT = 4;
+const RIVAL_SLOW_WEIGHT = 3;
+const RIVAL_EARLY_TURN_WEIGHT = 3;
+const RIVAL_WAIT_STRAIGHT_WEIGHT = 20;
 const BLACKOUT_MS = 400;
 const BLACKOUT_START_PROGRESS = 0.32;
 const SOLO_TRICK_TYPES = ["Late Turn", "Decoy Turn", "Split", "Blackout", "Straight"];
@@ -55,9 +72,35 @@ const playAgainButton = document.querySelector("#play-again-button");
 const rematchButton = document.querySelector("#rematch-button");
 const mainMenuButton = document.querySelector("#main-menu-button");
 const muteButton = document.querySelector("#mute-button");
+const leaderboardButton = document.querySelector("#leaderboard-button");
+const resultsLeaderboardButton = document.querySelector("#results-leaderboard-button");
+const leaderboardScreen = document.querySelector("#leaderboard-screen");
+const leaderboardList = document.querySelector("#leaderboard-list");
+const leaderboardEmpty = document.querySelector("#leaderboard-empty");
+const leaderboardBackButton = document.querySelector("#leaderboard-back-button");
+const nameEntryScreen = document.querySelector("#name-entry-screen");
+const highScoreEntryLabel = document.querySelector("#high-score-entry-label");
+const initialsPreview = document.querySelector("#initials-preview");
+const initialsButtons = document.querySelector("#initials-buttons");
+const initialsDeleteButton = document.querySelector("#initials-delete-button");
+const initialsSaveButton = document.querySelector("#initials-save-button");
+const attractPrompt = document.querySelector("#attract-prompt");
+const attractLeaderboardPrompt = document.querySelector("#attract-leaderboard-prompt");
+const staffConfirmation = document.querySelector("#staff-confirmation");
+const staffConfirmationTitle = document.querySelector("#staff-confirmation-title");
+const staffConfirmationMessage = document.querySelector("#staff-confirmation-message");
+const staffClearButton = document.querySelector("#staff-clear-button");
+const staffCancelButton = document.querySelector("#staff-cancel-button");
 const gameMessage = document.querySelector("#game-message");
 const roundLabel = document.querySelector("#round-label");
 const scoreLabel = document.querySelector("#score-label");
+const callMeter = document.querySelector("#call-meter");
+const callPoints = document.querySelector("#call-points");
+const soloStreakDisplay = document.querySelector("#solo-streak-display");
+const soloStreakLabel = document.querySelector("#solo-streak-label");
+const duelStreakDisplay = document.querySelector("#duel-streak-display");
+const playerOneStreakLabel = document.querySelector("#player-one-streak-label");
+const playerTwoStreakLabel = document.querySelector("#player-two-streak-label");
 const soloScore = document.querySelector("#solo-score");
 const playerOneScore = document.querySelector("#player-one-score");
 const playerTwoScore = document.querySelector("#player-two-score");
@@ -71,9 +114,11 @@ const finalCorrect = document.querySelector("#final-correct");
 const finalTitle = document.querySelector("#final-title");
 const averageAnswerTime = document.querySelector("#average-answer-time");
 const roundMarks = document.querySelector("#round-marks");
+const scoutingCallingStyle = document.querySelector("#scouting-calling-style");
 const scoutingBestRead = document.querySelector("#scouting-best-read");
 const scoutingWeakness = document.querySelector("#scouting-weakness");
 const scoutingSlowestZone = document.querySelector("#scouting-slowest-zone");
+const scoutingTip = document.querySelector("#scouting-tip");
 const soloResultsContent = document.querySelector("#solo-results-content");
 const duelResultsContent = document.querySelector("#duel-results-content");
 const duelWinner = document.querySelector("#duel-winner");
@@ -106,10 +151,19 @@ let blackoutEndProgress = 0;
 let targetZone = "";
 let dots = [];
 let answerDeadline = 0;
+let roundStartedAt = 0;
+let roundMovementMs = 0;
+let roundCallValue = CALL_START_POINTS;
+let displayedCallValue = CALL_START_POINTS;
+let soloStreak = 0;
+let duelStreaks = [0, 0];
+let lastSoloMultiplier = 1;
+let lastTensionAt = 0;
 let animationFrame = 0;
 let timerFrame = 0;
 let countdownFrame = 0;
 let nextRoundTimer = 0;
+let soloFreezeTimer = 0;
 let answerGuess = "";
 let duelAnswers = [];
 let duelScores = [0, 0];
@@ -119,6 +173,16 @@ let feedbackProgress = 1;
 let audioContext = null;
 let soundMuted = false;
 let lastRouteProgress = null;
+let leaderboardEntries = [];
+let highlightedEntryId = "";
+let enteredInitials = "";
+let pendingHighScore = 0;
+let inactivityTimer = 0;
+let attractTimer = 0;
+let attractMode = false;
+let consumeWakeClick = false;
+let consumeWakeClickTimer = 0;
+let leaderboardReturnScreen = "start";
 
 // Pick one random option without needing an outside library.
 function chooseRandom(items) {
@@ -135,25 +199,80 @@ function shuffle(items) {
   return shuffled;
 }
 
-// Pick later tricks with a simple weighted count of misses and slow answers.
+function getRecordCallTime(record) {
+  if (record.callTimeMs !== undefined) {
+    return record.callTimeMs;
+  }
+  return record.answerTimeMs ?? null;
+}
+
+function getRecordMovementTime(record) {
+  if (record.movementMs !== undefined) {
+    return record.movementMs;
+  }
+  return record.callWindowMs === undefined
+    ? 0
+    : Math.max(0, record.callWindowMs - POST_VANISH_CALL_MS);
+}
+
+// Count timing from real Solo calls so the rival and report use the same simple rule.
+function getSoloCallProfile(records = soloRoundRecords) {
+  const calls = records.filter((record) => getRecordCallTime(record) !== null);
+  const earlyCalls = calls.filter((record) => getRecordCallTime(record) < getRecordMovementTime(record));
+  const waitingCalls = calls.filter((record) => getRecordCallTime(record) >= getRecordMovementTime(record));
+  const missedCalls = records.length - calls.length;
+  const delayedCalls = waitingCalls.length + missedCalls;
+  const style = calls.length === 0
+    ? "no-calls"
+    : earlyCalls.length > delayedCalls
+      ? "early"
+      : delayedCalls > earlyCalls.length
+        ? "waiting"
+        : "mixed";
+
+  return { calls, earlyCalls, waitingCalls, missedCalls, delayedCalls, style };
+}
+
+function getAverageEarlyCallTime(profile) {
+  return profile.earlyCalls.length
+    ? profile.earlyCalls.reduce((total, record) => total + getRecordCallTime(record), 0) / profile.earlyCalls.length
+    : null;
+}
+
+// Favor reads that actually caused misses or slow calls, with stronger weights for timing habits.
 function chooseRivalTrick() {
   const previousRecords = soloRoundRecords;
+  const profile = getSoloCallProfile(previousRecords);
   const slowestRecords = [...previousRecords]
-    // A timeout is a miss taking the entire answer window, not a measured answer.
-    .sort((first, second) => (second.answerTimeMs ?? ANSWER_TIME) - (first.answerTimeMs ?? ANSWER_TIME))
+    .sort((first, second) => (getRecordCallTime(second) ?? second.callWindowMs) - (getRecordCallTime(first) ?? first.callWindowMs))
     .slice(0, 2);
-  const flaggedTricks = new Set(slowestRecords.map((record) => record.trick));
+  const missedTricks = new Set(previousRecords.filter((record) => !record.correct).map((record) => record.trick));
+  const slowTricks = new Set(slowestRecords.map((record) => record.trick));
+  const settings = getRoundSettings();
+  const movementMs = getMovementDuration(settings);
+  const maximumTurnTime = movementMs - (settings.minimumPostTurnTravelMs || SOLO_POST_TURN_MS);
+  const averageEarlyCall = getAverageEarlyCallTime(profile);
+  const cannotTurnAfterUsualCall = profile.style === "early"
+    && averageEarlyCall + SOLO_TURN_AFTER_CALL_MS > maximumTurnTime;
+  const previousTricks = previousRecords.slice(-2).map((record) => record.trick);
+  const repeatsTwice = previousTricks.length === 2 && previousTricks[0] === previousTricks[1];
+  const availableTricks = SOLO_TRICK_TYPES.filter((trick) => {
+    const isTurn = trick === "Late Turn" || trick === "Decoy Turn";
+    const wouldRepeat = repeatsTwice && trick === previousTricks[0];
+    return !wouldRepeat && !(cannotTurnAfterUsualCall && isTurn);
+  });
 
-  for (const record of previousRecords) {
-    if (!record.correct) {
-      flaggedTricks.add(record.trick);
+  const weightedTricks = availableTricks.flatMap((trick) => {
+    let weight = missedTricks.has(trick) ? RIVAL_MISS_WEIGHT : slowTricks.has(trick) ? RIVAL_SLOW_WEIGHT : 1;
+    if (profile.style === "early" && (trick === "Late Turn" || trick === "Decoy Turn")) {
+      weight += RIVAL_EARLY_TURN_WEIGHT;
     }
-  }
+    if ((profile.style === "waiting" || profile.style === "no-calls") && trick === "Straight") {
+      weight = Math.max(weight, RIVAL_WAIT_STRAIGHT_WEIGHT);
+    }
+    return Array(weight).fill(trick);
+  });
 
-  // Four tickets for a missed/slow trick and one for every other trick makes adaptation likely, not certain.
-  const weightedTricks = SOLO_TRICK_TYPES.flatMap((trick) =>
-    Array(flaggedTricks.has(trick) ? 4 : 1).fill(trick)
-  );
   return chooseRandom(weightedTricks);
 }
 
@@ -522,7 +641,7 @@ function drawDots(routeProgress, showPaths = false) {
     const position = projectMapPoint(getDotPosition(dot, routeProgress));
     return { dot, position };
   });
-  const isBlackout = phase === "observing" && currentTrick === "Blackout"
+  const isBlackout = phase === "guessing" && currentTrick === "Blackout"
     && routeProgress >= BLACKOUT_START_PROGRESS
     && routeProgress < blackoutEndProgress;
 
@@ -641,9 +760,21 @@ function createTeam() {
   }
 
   const groupPositions = {};
-  const turnProgress = turnType !== "none"
-    ? OBSERVED_DISTANCE * (1 - (settings.minimumPostTurnTravelMs || SOLO_POST_TURN_MS) / getMovementDuration(settings))
-    : 0;
+  const movementMs = getMovementDuration(settings);
+  const minimumPostTurnMs = settings.minimumPostTurnTravelMs || SOLO_POST_TURN_MS;
+  let turnAfterMs = movementMs - minimumPostTurnMs;
+  if (gameMode === "solo" && currentRound >= 6) {
+    const profile = getSoloCallProfile();
+    const averageEarlyCall = getAverageEarlyCallTime(profile);
+    if (profile.style === "early" && averageEarlyCall !== null) {
+      // Move the turn beyond the player's usual early call, but preserve visible travel afterward.
+      turnAfterMs = Math.min(
+        movementMs - minimumPostTurnMs,
+        Math.max(movementMs * SOLO_BASE_LATE_TURN_FRACTION, averageEarlyCall + SOLO_TURN_AFTER_CALL_MS)
+      );
+    }
+  }
+  const turnProgress = turnType !== "none" ? OBSERVED_DISTANCE * turnAfterMs / movementMs : 0;
   const fakeZone = turnType === "attackers"
     ? chooseRandom(otherZones)
     : targetZone;
@@ -723,6 +854,48 @@ function createTeam() {
   });
 }
 
+function getStreakMultiplier(streak) {
+  return STREAK_MULTIPLIERS[Math.min(streak, STREAK_MULTIPLIERS.length - 1)];
+}
+
+// Let the call value drop smoothly through movement, then to zero after the magnets vanish.
+function getCallValue(now) {
+  if (roundMovementMs <= 0) {
+    return CALL_START_POINTS;
+  }
+
+  const elapsed = Math.max(0, now - roundStartedAt);
+  if (elapsed <= roundMovementMs) {
+    const movementProgress = elapsed / roundMovementMs;
+    return Math.round(CALL_START_POINTS - (CALL_START_POINTS - CALL_POINTS_AT_VANISH) * movementProgress);
+  }
+
+  const afterVanish = Math.min(1, (elapsed - roundMovementMs) / POST_VANISH_CALL_MS);
+  return Math.round(CALL_POINTS_AT_VANISH * (1 - afterVanish));
+}
+
+function updateStreakDisplay() {
+  soloStreakDisplay.hidden = gameMode !== "solo";
+  duelStreakDisplay.hidden = gameMode !== "duel";
+  soloStreakLabel.textContent = `${soloStreak} · x${getStreakMultiplier(soloStreak)}`;
+  playerOneStreakLabel.textContent = `${duelStreaks[0]} · x${getStreakMultiplier(duelStreaks[0])}`;
+  playerTwoStreakLabel.textContent = `${duelStreaks[1]} · x${getStreakMultiplier(duelStreaks[1])}`;
+}
+
+function updateCallDisplay(now) {
+  const value = phase === "solo-freeze" || phase === "reveal" || phase === "intermission"
+    ? roundCallValue
+    : getCallValue(now);
+  displayedCallValue = value;
+  callPoints.textContent = String(value);
+
+  const remaining = Math.max(0, answerDeadline - now);
+  const callWindow = roundMovementMs + POST_VANISH_CALL_MS;
+  timerFill.style.transform = `scaleX(${callWindow ? remaining / callWindow : 1})`;
+  timerTrack.setAttribute("aria-valuemax", String(callWindow));
+  timerTrack.setAttribute("aria-valuenow", String(Math.ceil(remaining)));
+}
+
 // Update the visible score and round label together.
 function updateScoreboard() {
   roundLabel.textContent = `Round ${currentRound} of ${TOTAL_ROUNDS}`;
@@ -732,6 +905,7 @@ function updateScoreboard() {
   playerTwoScore.hidden = gameMode !== "duel";
   playerOneScoreLabel.textContent = duelScores[0].toLocaleString();
   playerTwoScoreLabel.textContent = duelScores[1].toLocaleString();
+  updateStreakDisplay();
 }
 
 // Let each touch player lock one answer independently during the shared guess window.
@@ -785,6 +959,25 @@ function playResultSound(result) {
   }
 }
 
+function playStreakSound(multiplier) {
+  const notes = multiplier >= 2 ? [660, 820, 1010, 1250] : [660, 850, 1050];
+  notes.forEach((frequency, index) => {
+    window.setTimeout(() => playTone(frequency, 0.16), index * 75);
+  });
+}
+
+function shakeBoard() {
+  boardFrame.classList.remove("wrong-call-shake");
+  void boardFrame.offsetWidth;
+  boardFrame.classList.add("wrong-call-shake");
+}
+
+function celebrateStreak() {
+  boardFrame.classList.remove("streak-celebration");
+  void boardFrame.offsetWidth;
+  boardFrame.classList.add("streak-celebration");
+}
+
 // Keep the mute button's text and screen-reader state in sync.
 function updateMuteButton() {
   muteButton.setAttribute("aria-label", soundMuted ? "Turn sound on" : "Turn sound off");
@@ -796,6 +989,8 @@ function updateMuteButton() {
 // Count down before the first round, then start the normal movement timer.
 function startCountdown() {
   phase = "countdown";
+  gameMessage.classList.remove("scouting-message");
+  armInactivityTimer();
   countdownOverlay.hidden = false;
   gameMessage.textContent = "Get ready...";
   let startedAt = null;
@@ -832,84 +1027,79 @@ function startCountdown() {
   countdownFrame = requestAnimationFrame(updateCountdown);
 }
 
-// Start the round's movement and stop partway through so the answer stays hidden.
+// Start movement and the scoring clock together; the magnets vanish at the end of movement.
 function startRound() {
+  clearTimeout(inactivityTimer);
+  inactivityTimer = 0;
+  gameMessage.classList.remove("scouting-message");
+  clearTimeout(soloFreezeTimer);
   cancelAnimationFrame(animationFrame);
   cancelAnimationFrame(timerFrame);
   boardFrame.classList.remove("round-transition");
   countdownOverlay.hidden = true;
-  phase = "observing";
+  phase = "guessing";
   answerGuess = "";
   earnedPoints = 0;
   feedbackProgress = 1;
+  roundCallValue = CALL_START_POINTS;
   duelAnswers = [
-    { guess: "", answeredAt: null, locked: false, correct: false, points: 0 },
-    { guess: "", answeredAt: null, locked: false, correct: false, points: 0 }
+    { guess: "", answeredAt: null, locked: false, correct: false, points: 0, callValue: 0, multiplier: 1 },
+    { guess: "", answeredAt: null, locked: false, correct: false, points: 0, callValue: 0, multiplier: 1 }
   ];
-  timerTrack.hidden = true;
+  callMeter.hidden = false;
+  timerTrack.hidden = false;
   timerFill.style.transform = "scaleX(1)";
   updateScoreboard();
   keyboardHint.textContent = gameMode === "duel"
     ? "Player 1 (blue): A/S/D · Player 2 (orange): J/K/L — zones A/B/C"
     : "Click a zone or press A, B, or C to answer.";
   updateTouchControls();
-  gameMessage.textContent = "Watch the movement...";
+  gameMessage.textContent = "Call a zone while the magnets move!";
   createTeam();
 
   const settings = getRoundSettings();
-  const movementMs = getMovementDuration(settings);
-  let startedAt = null;
+  roundMovementMs = getMovementDuration(settings);
+  roundStartedAt = performance.now();
+  answerDeadline = roundStartedAt + roundMovementMs + POST_VANISH_CALL_MS;
+  lastTensionAt = roundStartedAt - TENSION_TICK_MS;
+  lastRouteProgress = 0;
+  drawMap(0);
+  updateCallDisplay(roundStartedAt);
 
-  function observe(timestamp) {
-    if (startedAt === null) {
-      startedAt = timestamp;
-    }
-
-    const elapsed = timestamp - startedAt;
-    const timeProgress = Math.min(elapsed / movementMs, 1);
-    drawMap(timeProgress * OBSERVED_DISTANCE);
-
-    if (timeProgress < 1) {
-      animationFrame = requestAnimationFrame(observe);
-    } else {
-      beginGuess(timestamp);
-    }
-  }
-
-  animationFrame = requestAnimationFrame(observe);
-}
-
-// Start the three-second answer window and keep its shrinking bar in sync.
-function beginGuess(timestamp) {
-  phase = "guessing";
-  answerDeadline = timestamp + ANSWER_TIME;
-  timerTrack.hidden = false;
-  gameMessage.textContent = "Where are they attacking?";
-  drawMap();
-  updateTouchControls();
-
-  function updateTimer(now) {
+  function animateRound(timestamp) {
     if (phase !== "guessing") {
       return;
     }
 
-    const remaining = Math.max(0, answerDeadline - now);
-    const fraction = remaining / ANSWER_TIME;
-    timerFill.style.transform = `scaleX(${fraction})`;
-    timerTrack.setAttribute("aria-valuenow", Math.ceil(remaining));
-
-    if (remaining === 0) {
-      if (gameMode === "duel") {
-        finishDuelRound(now);
-      } else {
-        answerRound("");
-      }
+    const elapsed = Math.max(0, timestamp - roundStartedAt);
+    if (elapsed < roundMovementMs) {
+      const movementProgress = elapsed / roundMovementMs;
+      drawMap(movementProgress * OBSERVED_DISTANCE);
     } else {
-      timerFrame = requestAnimationFrame(updateTimer);
+      // Keep the map clear during the short final calling window.
+      drawMap(null);
     }
+
+    updateCallDisplay(timestamp);
+    if (timestamp - lastTensionAt >= TENSION_TICK_MS) {
+      lastTensionAt = timestamp;
+      const tension = Math.min(1, elapsed / (roundMovementMs + POST_VANISH_CALL_MS));
+      playTone(360 + tension * 520, 0.07, "triangle");
+    }
+
+    if (timestamp >= answerDeadline) {
+      if (gameMode === "duel") {
+        finishDuelRound(timestamp);
+      } else {
+        answerRound("", timestamp);
+      }
+      return;
+    }
+
+    animationFrame = requestAnimationFrame(animateRound);
   }
 
-  timerFrame = requestAnimationFrame(updateTimer);
+  animationFrame = requestAnimationFrame(animateRound);
 }
 
 // Store one player's first choice without showing it to the other player.
@@ -929,7 +1119,9 @@ function submitDuelAnswer(playerIndex, guess) {
     answeredAt: now,
     locked: true,
     correct: false,
-    points: 0
+    points: 0,
+    callValue: displayedCallValue,
+    multiplier: 1
   };
   gameMessage.textContent = "Locked in";
   updateTouchControls();
@@ -945,56 +1137,79 @@ function finishDuelRound(now) {
     return;
   }
 
+  cancelAnimationFrame(animationFrame);
   cancelAnimationFrame(timerFrame);
   phase = "reveal";
   updateTouchControls();
   feedbackProgress = 0;
   timerTrack.hidden = true;
+  roundCallValue = now >= answerDeadline ? 0 : displayedCallValue;
 
   duelAnswers.forEach((answer, index) => {
     if (!answer.locked) {
       answer.guess = "";
       answer.answeredAt = answerDeadline;
+      answer.callValue = 0;
     }
     answer.correct = answer.guess === targetZone;
-    answer.points = answer.correct
-      ? 100 + Math.round((Math.max(0, answerDeadline - answer.answeredAt) / ANSWER_TIME) * 100)
-      : 0;
-    duelScores[index] += answer.points;
+    if (answer.correct) {
+      answer.multiplier = getStreakMultiplier(duelStreaks[index]);
+      answer.points = Math.round(answer.callValue * answer.multiplier);
+      duelScores[index] += answer.points;
+      duelStreaks[index] += 1;
+    } else if (answer.guess) {
+      answer.multiplier = 1;
+      answer.points = -Math.min(duelScores[index], WRONG_CALL_PENALTY);
+      duelScores[index] += answer.points;
+      duelStreaks[index] = 0;
+    } else {
+      answer.multiplier = 1;
+      answer.points = 0;
+      duelStreaks[index] = 0;
+    }
     duelRoundResults[index].push(answer.correct);
   });
   updateScoreboard();
 
   const answerSummary = duelAnswers.map((answer, index) =>
-    `Player ${index + 1}: ${answer.guess || "—"} (+${answer.points})`
+    `P${index + 1} ${answer.guess || "—"} ${answer.points > 0 ? "+" : ""}${answer.points}${answer.correct && answer.multiplier > 1 ? ` x${answer.multiplier}` : ""}`
   ).join(" · ");
-  gameMessage.textContent = `${answerSummary}. Target: ${targetZone}.`;
-  playResultSound(duelAnswers.some((answer) => answer.correct) ? "correct" : "wrong");
-  startReplay();
+  gameMessage.textContent = `${answerSummary} · Target ${targetZone}`;
+  if (duelAnswers.some((answer) => answer.guess && !answer.correct)) {
+    shakeBoard();
+  }
+  if (duelAnswers.some((answer) => answer.correct && answer.multiplier > 1)) {
+    celebrateStreak();
+  }
+  duelAnswers.forEach((answer) => {
+    playResultSound(answer.guess ? answer.correct ? "correct" : "wrong" : "timeout");
+  });
+  startReplay(REPLAY_TIME);
 }
 
-// Resolve a click, key press, or timeout once and award points only for a correct guess.
-function answerRound(guess) {
+// Resolve a Solo call once; a real call pauses briefly before the fast answer reveal.
+function answerRound(guess, answeredAt = performance.now()) {
   if (phase !== "guessing" || gameMode !== "solo") {
     return;
   }
 
-  const now = performance.now();
-  if (now >= answerDeadline) {
+  if (answeredAt >= answerDeadline) {
     guess = "";
   }
 
+  cancelAnimationFrame(animationFrame);
   cancelAnimationFrame(timerFrame);
-  phase = "reveal";
+  phase = guess ? "solo-freeze" : "reveal";
   updateTouchControls();
   answerGuess = guess;
   feedbackProgress = 0;
   timerTrack.hidden = true;
+  roundCallValue = guess ? displayedCallValue : 0;
 
-  const wasCorrect = guess === targetZone;
+  const wasCorrect = guess !== "" && guess === targetZone;
   const answerTimeMs = guess === ""
     ? null
-    : Math.min(ANSWER_TIME, Math.max(0, now - (answerDeadline - ANSWER_TIME)));
+    : Math.max(0, answeredAt - roundStartedAt);
   roundResults.push(wasCorrect);
   if (guess !== "") {
     answerTimes.push(answerTimeMs);
@@ -1004,40 +1219,82 @@ function answerRound(guess) {
     trick: currentTrick,
     correct: wasCorrect,
     answerTimeMs,
-    targetZone
+    callTimeMs: answerTimeMs,
+    movementMs: roundMovementMs,
+    callStyle: !guess ? "no-call" : answerTimeMs < roundMovementMs ? "early" : "after-vanish",
+    targetZone,
+    callWindowMs: roundMovementMs + POST_VANISH_CALL_MS
   });
-  soloSpeedMultiplier = Math.min(
-    SOLO_MAX_SPEED,
-    Math.max(SOLO_MIN_SPEED, soloSpeedMultiplier + (wasCorrect ? -SOLO_SPEED_STEP : SOLO_SPEED_STEP))
-  );
+
   let pointsEarned = 0;
+  let multiplier = 1;
   if (wasCorrect) {
-    const timeLeft = Math.max(0, answerDeadline - now);
-    pointsEarned = 100 + Math.round((timeLeft / ANSWER_TIME) * 100);
+    multiplier = getStreakMultiplier(soloStreak);
+    pointsEarned = Math.round(roundCallValue * multiplier);
     score += pointsEarned;
     correctCount += 1;
-  }
-  earnedPoints = pointsEarned;
-  updateScoreboard();
-
-  playResultSound(guess === "" && now >= answerDeadline ? "timeout" : wasCorrect ? "correct" : "wrong");
-
-  if (guess === "" && now >= answerDeadline) {
-    gameMessage.textContent = `Time's up! The target was zone ${targetZone}.`;
-  } else if (wasCorrect) {
-    gameMessage.textContent = `Correct! +${pointsEarned} points. The target was zone ${targetZone}.`;
+    soloStreak += 1;
+  } else if (guess) {
+    const penalty = Math.min(score, WRONG_CALL_PENALTY);
+    pointsEarned = -penalty;
+    score -= penalty;
+    soloStreak = 0;
   } else {
-    gameMessage.textContent = `Wrong! The target was zone ${targetZone}.`;
+    soloStreak = 0;
+  }
+  if (guess) {
+    soloSpeedMultiplier = Math.min(
+      SOLO_MAX_SPEED,
+      Math.max(SOLO_MIN_SPEED, soloSpeedMultiplier + (wasCorrect ? -SOLO_SPEED_STEP : SOLO_SPEED_STEP))
+    );
+  }
+  lastSoloMultiplier = multiplier;
+  earnedPoints = pointsEarned;
+
+  let resultMessage;
+  if (!guess) {
+    resultMessage = `No call · Zone ${targetZone}`;
+  } else if (wasCorrect) {
+    resultMessage = `Correct! +${pointsEarned}${multiplier > 1 ? ` x${multiplier}` : ""} · Zone ${targetZone}`;
+  } else {
+    resultMessage = `${pointsEarned ? `Wrong! −${Math.abs(pointsEarned)}` : "Wrong! No points lost"} · Zone ${targetZone}`;
   }
 
-  startReplay();
+  const beginReveal = () => {
+    gameMessage.textContent = resultMessage;
+    updateScoreboard();
+    if (guess && !wasCorrect) {
+      shakeBoard();
+    }
+    if (wasCorrect && multiplier > 1) {
+      celebrateStreak();
+    }
+    playResultSound(!guess ? "timeout" : wasCorrect ? "correct" : "wrong");
+    if (wasCorrect && multiplier > 1) {
+      playStreakSound(multiplier);
+    }
+    startReplay(SOLO_FAST_REPLAY_MS);
+  };
+
+  if (guess) {
+    gameMessage.textContent = "Call locked — finishing the play...";
+    soloFreezeTimer = window.setTimeout(beginReveal, SOLO_CALL_FREEZE_MS);
+  } else {
+    beginReveal();
+  }
 }
 
-// Replay the same movement, then keep the answer drawing visible during the intermission.
-function startReplay() {
+// Replay the same movement, then move on after a short result hold.
+function startReplay(replayTime = REPLAY_TIME) {
+  clearTimeout(soloFreezeTimer);
+  soloFreezeTimer = 0;
+  phase = "reveal";
+  callMeter.hidden = false;
+  updateTouchControls();
+  updateCallDisplay(performance.now());
   const startedAt = performance.now();
   function replay(timestamp) {
-    const progress = Math.min((timestamp - startedAt) / REPLAY_TIME, 1);
+    const progress = Math.min((timestamp - startedAt) / replayTime, 1);
     feedbackProgress = progress;
     drawMap(progress);
 
@@ -1048,12 +1305,14 @@ function startReplay() {
       feedbackProgress = 1;
       drawMap(1);
       if (gameMode === "solo" && currentRound === 5) {
-        gameMessage.textContent = "The rival coach has scouted you.";
+        gameMessage.classList.add("scouting-message");
+        callMeter.hidden = true;
+        gameMessage.textContent = `The rival coach has scouted you. ${getScoutingFinding(soloRoundRecords.slice(0, 5))}`;
       }
       nextRoundTimer = window.setTimeout(() => {
         boardFrame.classList.add("round-transition");
         nextRoundTimer = window.setTimeout(advanceGame, TRANSITION_MS);
-      }, NEXT_ROUND_DELAY);
+      }, RESULT_HOLD_MS);
     }
   }
 
@@ -1079,6 +1338,7 @@ function advanceGame() {
           : "Player 2 wins!";
       showRoundMarks(playerOneRoundMarks, duelRoundResults[0]);
       showRoundMarks(playerTwoRoundMarks, duelRoundResults[1]);
+      armInactivityTimer();
       rematchButton.focus();
       return;
     }
@@ -1099,7 +1359,12 @@ function advanceGame() {
       : "Average answer time: —";
     updateScoutingReport();
     showRoundMarks(roundMarks, roundResults);
-    playAgainButton.focus();
+    if (getLeaderboardPosition(score) < LEADERBOARD_LIMIT) {
+      showNameEntry(score);
+    } else {
+      armInactivityTimer();
+      playAgainButton.focus();
+    }
     return;
   }
 
@@ -1121,12 +1386,13 @@ function showRoundMarks(list, results) {
 
 // Summarize only this Solo game's actual reads with transparent counts and averages.
 function updateScoutingReport() {
+  const profile = getSoloCallProfile();
   const trickStats = SOLO_TRICK_TYPES.map((trick) => {
     const records = soloRoundRecords.filter((record) => record.trick === trick);
     const correct = records.filter((record) => record.correct).length;
     // For ranking only, a timeout is slower than any answer; it is not an answer time.
     const averageTime = records.length
-      ? records.reduce((total, record) => total + (record.answerTimeMs ?? ANSWER_TIME), 0) / records.length
+      ? records.reduce((total, record) => total + (record.answerTimeMs ?? record.callWindowMs), 0) / records.length
       : Number.POSITIVE_INFINITY;
     return { trick, records, correct, accuracy: records.length ? correct / records.length : 0, averageTime };
   }).filter((stat) => stat.records.length > 0);
@@ -1146,6 +1412,12 @@ function updateScoutingReport() {
   }).filter((stat) => stat.records.length > 0);
   const slowestZone = [...zoneStats].sort((first, second) => second.averageTime - first.averageTime)[0];
 
+  if (profile.style === "no-calls") {
+    scoutingCallingStyle.textContent = `Calling style: No calls (${profile.missedCalls} missed)`;
+  } else {
+    const styleName = profile.style === "early" ? "Early" : profile.style === "waiting" ? "Waits" : "Mixed";
+    scoutingCallingStyle.textContent = `Calling style: ${styleName} (${profile.earlyCalls.length} early, ${profile.waitingCalls.length} after vanish, ${profile.missedCalls} missed)`;
+  }
   scoutingBestRead.textContent = bestRead && bestRead.correct > 0
     ? `Best read: ${bestRead.trick} (${bestRead.correct}/${bestRead.records.length} correct)`
     : "Best read: No correct reads";
@@ -1157,14 +1429,320 @@ function updateScoutingReport() {
   scoutingSlowestZone.textContent = slowestZone
     ? `Slowest zone: ${slowestZone.zoneName} (${(slowestZone.averageTime / 1000).toFixed(1)}s average)`
     : "Slowest zone: No answers";
+  if (profile.style === "no-calls") {
+    scoutingTip.textContent = "Tip: call during movement to keep more points available.";
+  } else if (profile.style === "early") {
+    scoutingTip.textContent = "Tip: wait for a route to turn before calling.";
+  } else if (profile.style === "waiting") {
+    scoutingTip.textContent = "Tip: call while a route is clear; points fall after the vanish.";
+  } else if (biggestWeakness && biggestWeakness.correct < biggestWeakness.records.length) {
+    scoutingTip.textContent = `Tip: take an extra look at ${biggestWeakness.trick} routes.`;
+  } else {
+    scoutingTip.textContent = `Tip: trust the read that went best${bestRead ? `: ${bestRead.trick}` : ""}.`;
+  }
+}
+
+// Give one factual snapshot of the first five calls before the rival adapts.
+function getScoutingFinding(records) {
+  const profile = getSoloCallProfile(records);
+  if (profile.style === "no-calls") {
+    return "You let every one of the first five call windows expire.";
+  }
+  if (profile.style === "early") {
+    return `You made ${profile.earlyCalls.length} early calls, more than your after-vanish calls and missed calls.`;
+  }
+  if (profile.style === "waiting") {
+    return `You waited past the vanish or skipped the call in ${profile.delayedCalls} of ${records.length} rounds.`;
+  }
+  return `Your timing was split: ${profile.earlyCalls.length} early, ${profile.waitingCalls.length} after vanish, ${profile.missedCalls} missed.`;
+}
+
+// Read valid scores when possible; a storage error simply starts an in-memory board.
+function readLeaderboard() {
+  try {
+    const savedEntries = JSON.parse(window.localStorage.getItem(LEADERBOARD_STORAGE_KEY) || "[]");
+    if (!Array.isArray(savedEntries)) {
+      return [];
+    }
+    return savedEntries
+      .filter((entry) => entry && /^[A-Z]{3}$/.test(entry.initials)
+        && Number.isFinite(Number(entry.score)) && Number(entry.score) >= 0)
+      .map((entry, index) => ({
+        id: typeof entry.id === "string" ? entry.id : `saved-${index}-${entry.initials}`,
+        initials: entry.initials,
+        score: Math.floor(Number(entry.score))
+      }))
+      .sort((first, second) => second.score - first.score)
+      .slice(0, LEADERBOARD_LIMIT);
+  } catch (error) {
+    return [];
+  }
+}
+
+// Save the in-memory scores when browser storage is available.
+function writeLeaderboard() {
+  try {
+    window.localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(leaderboardEntries));
+  } catch (error) {
+    // Keep the scores in memory so the current game still works without storage.
+  }
+}
+
+// Return the rank where a new score would be inserted, placing older ties first.
+function getLeaderboardPosition(newScore) {
+  const firstLowerScore = leaderboardEntries.findIndex((entry) => entry.score < newScore);
+  return firstLowerScore === -1 ? leaderboardEntries.length : firstLowerScore;
+}
+
+// Rebuild the score list using text nodes so stored initials are never treated as markup.
+function renderLeaderboard() {
+  leaderboardList.replaceChildren();
+  leaderboardEntries.forEach((entry, index) => {
+    const row = document.createElement("li");
+    const rank = document.createElement("span");
+    const initials = document.createElement("span");
+    const points = document.createElement("span");
+    row.className = "leaderboard-row";
+    if (entry.id === highlightedEntryId) {
+      row.classList.add("new-entry");
+    }
+    rank.className = "leaderboard-rank";
+    initials.className = "leaderboard-initials";
+    points.className = "leaderboard-points";
+    rank.textContent = `${index + 1}.`;
+    initials.textContent = entry.initials;
+    points.textContent = entry.score.toLocaleString();
+    row.append(rank, initials, points);
+    leaderboardList.append(row);
+  });
+  leaderboardEmpty.hidden = leaderboardEntries.length > 0;
+}
+
+// Show the current initials and enable saving only after all three letters are chosen.
+function updateInitialsPreview() {
+  initialsPreview.textContent = enteredInitials.padEnd(3, "_").split("").join(" ");
+  initialsPreview.setAttribute("aria-label", enteredInitials || "No initials entered");
+  initialsSaveButton.disabled = enteredInitials.length !== 3;
+}
+
+function addInitial(letter) {
+  if (phase !== "name-entry" || enteredInitials.length >= 3 || !/^[A-Z]$/.test(letter)) {
+    return;
+  }
+  enteredInitials += letter;
+  updateInitialsPreview();
+}
+
+function deleteInitial() {
+  if (phase === "name-entry") {
+    enteredInitials = enteredInitials.slice(0, -1);
+    updateInitialsPreview();
+  }
+}
+
+// Add alphabet buttons so initials can be entered without a physical keyboard.
+function createInitialButtons() {
+  for (let code = 65; code <= 90; code += 1) {
+    const letter = String.fromCharCode(code);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "initial-letter-button";
+    button.textContent = letter;
+    button.setAttribute("aria-label", `Add ${letter}`);
+    button.addEventListener("click", () => addInitial(letter));
+    initialsButtons.append(button);
+  }
+}
+
+// Enter three initials and insert the score into the saved top ten.
+function saveHighScore() {
+  if (phase !== "name-entry" || enteredInitials.length !== 3) {
+    return;
+  }
+  const entry = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    initials: enteredInitials,
+    score: pendingHighScore
+  };
+  leaderboardEntries.splice(getLeaderboardPosition(entry.score), 0, entry);
+  leaderboardEntries = leaderboardEntries.slice(0, LEADERBOARD_LIMIT);
+  highlightedEntryId = entry.id;
+  writeLeaderboard();
+  showLeaderboard("results");
+}
+
+// Show the score-entry screen only when this Solo result ranks in the top ten.
+function showNameEntry(newScore) {
+  pendingHighScore = newScore;
+  enteredInitials = "";
+  highScoreEntryLabel.textContent = `${newScore.toLocaleString()} points`;
+  updateInitialsPreview();
+  startScreen.hidden = true;
+  gameScreen.hidden = true;
+  resultsScreen.hidden = true;
+  leaderboardScreen.hidden = true;
+  nameEntryScreen.hidden = false;
+  phase = "name-entry";
+  armInactivityTimer();
+  initialsButtons.querySelector("button")?.focus();
+}
+
+// Open the score list from the menu, results, or a newly saved score.
+function showLeaderboard(returnScreen = "start") {
+  clearTimeout(attractTimer);
+  attractMode = false;
+  boardFrame.classList.remove("attracting");
+  startScreen.classList.remove("is-attracting");
+  attractPrompt.hidden = true;
+  attractLeaderboardPrompt.hidden = true;
+  leaderboardBackButton.hidden = false;
+  leaderboardReturnScreen = returnScreen;
+  renderLeaderboard();
+  startScreen.hidden = true;
+  gameScreen.hidden = true;
+  resultsScreen.hidden = true;
+  nameEntryScreen.hidden = true;
+  leaderboardScreen.hidden = false;
+  phase = "leaderboard";
+  armInactivityTimer();
+  leaderboardBackButton.focus();
+}
+
+// A manual leaderboard view can return to the result or to a clean menu.
+function leaveLeaderboard() {
+  if (leaderboardReturnScreen === "results") {
+    leaderboardScreen.hidden = true;
+    resultsScreen.hidden = false;
+    phase = "finished";
+    armInactivityTimer();
+    playAgainButton.focus();
+    return;
+  }
+  returnToMenu();
+}
+
+// Clear both booth timers whenever the screen changes.
+function clearBoothTimers() {
+  clearTimeout(inactivityTimer);
+  clearTimeout(attractTimer);
+  inactivityTimer = 0;
+  attractTimer = 0;
+}
+
+function armInactivityTimer() {
+  clearTimeout(inactivityTimer);
+  if (["start", "countdown", "finished", "name-entry", "leaderboard"].includes(phase) && !attractMode) {
+    inactivityTimer = window.setTimeout(handleInactivity, INACTIVITY_MS);
+  }
+}
+
+// After inactivity, cycle the menu's sample play and score list, or reset other screens.
+function handleInactivity() {
+  inactivityTimer = 0;
+  if (phase === "start") {
+    enterAttractMode();
+    return;
+  }
+  if (["countdown", "finished", "name-entry", "leaderboard"].includes(phase)) {
+    returnToMenu();
+  }
+}
+
+function enterAttractMode() {
+  if (phase !== "start" || attractMode) {
+    return;
+  }
+  attractMode = true;
+  boardFrame.classList.add("attracting");
+  startScreen.classList.add("is-attracting");
+  attractPrompt.hidden = false;
+  startScreen.hidden = false;
+  leaderboardScreen.hidden = true;
+  attractTimer = window.setTimeout(showAttractLeaderboard, ATTRACT_SWAP_MS);
+}
+
+function showAttractLeaderboard() {
+  if (!attractMode) {
+    return;
+  }
+  renderLeaderboard();
+  startScreen.hidden = true;
+  leaderboardScreen.hidden = false;
+  leaderboardBackButton.hidden = true;
+  attractLeaderboardPrompt.hidden = false;
+  attractTimer = window.setTimeout(showAttractSample, ATTRACT_SWAP_MS);
+}
+
+function showAttractSample() {
+  if (!attractMode) {
+    return;
+  }
+  leaderboardScreen.hidden = true;
+  leaderboardBackButton.hidden = false;
+  attractLeaderboardPrompt.hidden = true;
+  startScreen.hidden = false;
+  startScreen.classList.add("is-attracting");
+  attractPrompt.hidden = false;
+  attractTimer = window.setTimeout(showAttractLeaderboard, ATTRACT_SWAP_MS);
+}
+
+// Consume the first booth input so waking the attract screen never activates a game control.
+function wakeFromAttract() {
+  clearTimeout(attractTimer);
+  attractMode = false;
+  boardFrame.classList.remove("attracting");
+  startScreen.classList.remove("is-attracting");
+  startScreen.hidden = false;
+  leaderboardScreen.hidden = true;
+  leaderboardBackButton.hidden = false;
+  attractPrompt.hidden = true;
+  attractLeaderboardPrompt.hidden = true;
+  phase = "start";
+  armInactivityTimer();
+}
+
+// Ask staff to confirm before clearing the persistent scores.
+function askToClearLeaderboard() {
+  staffConfirmationTitle.textContent = "Clear leaderboard?";
+  staffConfirmationMessage.textContent = "This removes all saved top-ten scores from this browser.";
+  staffClearButton.hidden = false;
+  staffCancelButton.textContent = "Cancel";
+  staffConfirmation.hidden = false;
+  staffCancelButton.focus();
+}
+
+function clearLeaderboard() {
+  leaderboardEntries = [];
+  highlightedEntryId = "";
+  try {
+    window.localStorage.removeItem(LEADERBOARD_STORAGE_KEY);
+  } catch (error) {
+    // The in-memory list is still cleared when browser storage is blocked.
+  }
+  renderLeaderboard();
+  staffConfirmationTitle.textContent = "Leaderboard cleared";
+  staffConfirmationMessage.textContent = "Saved scores have been removed from this browser.";
+  staffClearButton.hidden = true;
+  staffCancelButton.textContent = "Close";
+}
+
+function closeStaffConfirmation() {
+  staffConfirmation.hidden = true;
 }
 
 // Start a clean game in the selected mode.
 function startGame(mode = gameMode) {
+  clearBoothTimers();
+  clearTimeout(consumeWakeClickTimer);
+  consumeWakeClick = false;
+  attractMode = false;
+  boardFrame.classList.remove("attracting");
+  startScreen.classList.remove("is-attracting");
   cancelAnimationFrame(animationFrame);
   cancelAnimationFrame(timerFrame);
   cancelAnimationFrame(countdownFrame);
   window.clearTimeout(nextRoundTimer);
+  window.clearTimeout(soloFreezeTimer);
   phase = "start";
   prepareAudio();
   gameMode = mode;
@@ -1180,6 +1758,13 @@ function startGame(mode = gameMode) {
   blackoutEndProgress = 0;
   duelScores = [0, 0];
   duelRoundResults = [[], []];
+  soloStreak = 0;
+  duelStreaks = [0, 0];
+  roundStartedAt = 0;
+  roundMovementMs = 0;
+  roundCallValue = CALL_START_POINTS;
+  displayedCallValue = CALL_START_POINTS;
+  lastSoloMultiplier = 1;
   duelAnswers = [];
   targetZone = "";
   dots = [];
@@ -1187,14 +1772,19 @@ function startGame(mode = gameMode) {
   earnedPoints = 0;
   feedbackProgress = 1;
   lastRouteProgress = null;
+  highlightedEntryId = "";
   boardFrame.classList.remove("sample-visible");
   boardFrame.classList.remove("round-transition");
+  leaderboardScreen.hidden = true;
+  nameEntryScreen.hidden = true;
+  staffConfirmation.hidden = true;
   countdownOverlay.hidden = true;
   resultsScreen.hidden = true;
   soloResultsContent.hidden = false;
   duelResultsContent.hidden = true;
   startScreen.hidden = true;
   gameScreen.hidden = false;
+  callMeter.hidden = true;
   timerTrack.hidden = true;
   updateScoreboard();
   updateTouchControls();
@@ -1204,25 +1794,85 @@ function startGame(mode = gameMode) {
 
 // Return to the title menu and resume its looping sample play.
 function returnToMenu() {
+  clearBoothTimers();
+  clearTimeout(consumeWakeClickTimer);
+  gameMessage.classList.remove("scouting-message");
+  consumeWakeClick = false;
+  attractMode = false;
   cancelAnimationFrame(animationFrame);
   cancelAnimationFrame(timerFrame);
   cancelAnimationFrame(countdownFrame);
   window.clearTimeout(nextRoundTimer);
+  window.clearTimeout(soloFreezeTimer);
   phase = "start";
   gameMode = "solo";
   currentRound = 1;
+  score = 0;
+  correctCount = 0;
+  answerTimes = [];
+  roundResults = [];
+  soloRoundRecords = [];
+  soloTrickDeck = [];
+  soloSpeedMultiplier = 1;
+  currentTrick = "";
+  blackoutEndProgress = 0;
+  targetZone = "";
+  dots = [];
+  answerDeadline = 0;
+  answerGuess = "";
+  duelAnswers = [];
+  duelScores = [0, 0];
+  duelRoundResults = [[], []];
+  soloStreak = 0;
+  duelStreaks = [0, 0];
+  roundStartedAt = 0;
+  roundMovementMs = 0;
+  roundCallValue = CALL_START_POINTS;
+  displayedCallValue = CALL_START_POINTS;
+  lastSoloMultiplier = 1;
+  earnedPoints = 0;
+  feedbackProgress = 1;
   lastRouteProgress = null;
+  enteredInitials = "";
+  pendingHighScore = 0;
+  highlightedEntryId = "";
+  boardFrame.classList.remove("attracting");
+  startScreen.classList.remove("is-attracting");
   boardFrame.classList.add("sample-visible");
   boardFrame.classList.remove("round-transition");
+  startScreen.hidden = false;
+  leaderboardScreen.hidden = true;
+  leaderboardBackButton.hidden = false;
+  leaderboardReturnScreen = "start";
+  nameEntryScreen.hidden = true;
+  attractPrompt.hidden = true;
+  attractLeaderboardPrompt.hidden = true;
+  staffConfirmation.hidden = true;
   countdownOverlay.hidden = true;
+  callMeter.hidden = true;
   timerTrack.hidden = true;
   gameScreen.hidden = true;
   resultsScreen.hidden = true;
   soloResultsContent.hidden = false;
   duelResultsContent.hidden = true;
-  startScreen.hidden = false;
   updateScoreboard();
+  finalScore.textContent = "0";
+  finalCorrect.textContent = `0 out of ${TOTAL_ROUNDS} correct`;
+  finalTitle.textContent = "Baited";
+  averageAnswerTime.textContent = "Average answer time: —";
+  roundMarks.replaceChildren();
+  scoutingCallingStyle.textContent = "Calling style: —";
+  scoutingBestRead.textContent = "Best read: —";
+  scoutingWeakness.textContent = "Biggest weakness: —";
+  scoutingSlowestZone.textContent = "Slowest zone: —";
+  scoutingTip.textContent = "Tip: —";
+  duelWinner.textContent = "Player 1 wins!";
+  playerOneFinalScore.textContent = "0";
+  playerTwoFinalScore.textContent = "0";
+  playerOneRoundMarks.replaceChildren();
+  playerTwoRoundMarks.replaceChildren();
   startSampleLoop();
+  armInactivityTimer();
 }
 
 // Convert a pointer position into the original coordinates used by the game routes.
@@ -1252,6 +1902,83 @@ canvas.addEventListener("pointerdown", (event) => {
     }
   }
 });
+
+// Handle booth-wide shortcuts and inputs before the game sees them.
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    askToClearLeaderboard();
+    return;
+  }
+
+  if (!staffConfirmation.hidden) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeStaffConfirmation();
+    }
+    event.stopImmediatePropagation();
+    return;
+  }
+
+  if (attractMode) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    wakeFromAttract();
+    return;
+  }
+
+  armInactivityTimer();
+  if (phase !== "name-entry") {
+    return;
+  }
+
+  if (/^[a-z]$/i.test(event.key)) {
+    event.preventDefault();
+    addInitial(event.key.toUpperCase());
+  } else if (event.key === "Backspace") {
+    event.preventDefault();
+    deleteInitial();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    saveHighScore();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    returnToMenu();
+  }
+}, true);
+
+// Touches and clicks wake attract mode without passing through to the screen below it.
+document.addEventListener("pointerdown", (event) => {
+  if (attractMode) {
+    event.stopImmediatePropagation();
+    wakeFromAttract();
+    consumeWakeClick = true;
+    clearTimeout(consumeWakeClickTimer);
+    consumeWakeClickTimer = window.setTimeout(() => {
+      consumeWakeClick = false;
+    }, 1000);
+    return;
+  }
+  armInactivityTimer();
+}, true);
+
+document.addEventListener("click", (event) => {
+  if (consumeWakeClick) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    consumeWakeClick = false;
+    clearTimeout(consumeWakeClickTimer);
+    return;
+  }
+  if (attractMode) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    wakeFromAttract();
+    return;
+  }
+  armInactivityTimer();
+}, true);
 
 // Keep each player's touch controls separate so two people can answer at once.
 duelTouchButtons.forEach((button) => {
@@ -1288,9 +2015,16 @@ document.addEventListener("keydown", (event) => {
 // Connect the start and replay controls to a fresh eight-round game.
 startButton.addEventListener("click", () => startGame("solo"));
 duelButton.addEventListener("click", () => startGame("duel"));
+leaderboardButton.addEventListener("click", () => showLeaderboard("start"));
+resultsLeaderboardButton.addEventListener("click", () => showLeaderboard("results"));
+leaderboardBackButton.addEventListener("click", leaveLeaderboard);
+initialsDeleteButton.addEventListener("click", deleteInitial);
+initialsSaveButton.addEventListener("click", saveHighScore);
 playAgainButton.addEventListener("click", () => startGame("solo"));
 rematchButton.addEventListener("click", () => startGame("duel"));
 mainMenuButton.addEventListener("click", returnToMenu);
+staffClearButton.addEventListener("click", clearLeaderboard);
+staffCancelButton.addEventListener("click", closeStaffConfirmation);
 muteButton.addEventListener("click", () => {
   soundMuted = !soundMuted;
   updateMuteButton();
@@ -1333,8 +2067,12 @@ window.addEventListener("resize", resizeCanvas, { passive: true });
 window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
 const boardResizeObserver = new ResizeObserver(resizeCanvas);
 boardResizeObserver.observe(boardFrame);
+leaderboardEntries = readLeaderboard();
+createInitialButtons();
+renderLeaderboard();
 resizeCanvas();
 updateMuteButton();
 drawMap();
 updateTouchControls();
 startSampleLoop();
+armInactivityTimer();
