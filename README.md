@@ -4,7 +4,7 @@ Shotcaller is a small, browser-based tactics game. Call which of the three zones
 
 ## How to play
 
-Choose a mode from the start screen. Each game has eight rounds, with a short countdown before the first one. Call a zone any time while the magnets move or during the 1.5 seconds after they vanish. Each player gets one locked call per round, and the board reveals the target during a quick replay.
+Choose a mode from the start screen. Solo has eight rounds; Duel has five rounds using the difficulty from Solo rounds 1, 3, 4, 6, and 7. Both modes have a short countdown before the first round. Call a zone any time while the magnets move or during the 1.5 seconds after they vanish. Each player gets one locked call per round, and the board reveals the target during a quick replay.
 
 ### Solo
 
@@ -16,12 +16,12 @@ Choose a mode from the start screen. Each game has eight rounds, with a short co
 - In rounds 6–8, simple counts favor tricks that caused misses or slower calls. Early callers may see turns after their usual call time; players who mostly wait or miss calls see Straight plays more often. A trick never appears three rounds in a row, and turns still leave at least 0.4 seconds of visible movement.
 - Magnet movement speeds up a little after correct answers and slows down a little after wrong answers, within set limits.
 - The final screen shows the score, correct answers, round marks, average answer time, and a scouting report based only on this game: calling style, best read, biggest weakness, slowest zone, and one tip.
-- A Solo score that makes the top ten can be saved using three initials. Type letters on a keyboard or tap the on-screen alphabet; the saved list is kept in this browser when local storage is available.
+- After a Solo match, the score and scouting report always appear first. If a positive score qualifies for the top ten, choose **Enter your initials** to save three letters using the keyboard or on-screen alphabet; saved scores remain in this browser when local storage is available.
 - Use the **Leaderboard** button on the start screen to view the saved scores. The start screen alternates the sample play and leaderboard after 20 seconds without input; press a key or tap to return to the menu.
 
 ### Duel
 
-Two people watch the same round and answer independently. On a keyboard, they share these keys:
+Two people watch five rounds and answer independently. The difficulty steps match Solo rounds 1, 3, 4, 6, and 7, and turns start appearing from Duel round 3. On a keyboard, players share these keys:
 
 | Player | Zone A | Zone B | Zone C |
 | --- | --- | --- | --- |

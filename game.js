@@ -1,5 +1,7 @@
 // Keep the level numbers together so the game's difficulty is easy to adjust.
 const TOTAL_ROUNDS = 8;
+const DUEL_TOTAL_ROUNDS = 5;
+const DUEL_DIFFICULTY_ROUNDS = [1, 3, 4, 6, 7];
 const DIFFICULTY = [
   { firstRound: 1, lastRound: 2, movementMs: 3000, dotCount: 5, decoys: [1, 2] },
   { firstRound: 3, lastRound: 3, movementMs: 2500, dotCount: 5, decoys: [2] },
@@ -19,7 +21,7 @@ const CALL_POINTS_AT_VANISH = 50;
 const POST_VANISH_CALL_MS = 1500;
 const WRONG_CALL_PENALTY = 100;
 const STREAK_MULTIPLIERS = [1, 1.5, 2];
-const OBSERVED_DISTANCE = 0.58;
+const OBSERVED_DISTANCE = 1;
 const REPLAY_TIME = 720;
 const SOLO_CALL_FREEZE_MS = 300;
 const SOLO_FAST_REPLAY_MS = 620;
@@ -46,6 +48,7 @@ const RIVAL_WAIT_STRAIGHT_WEIGHT = 20;
 const BLACKOUT_MS = 400;
 const BLACKOUT_START_PROGRESS = 0.32;
 const SOLO_TRICK_TYPES = ["Late Turn", "Decoy Turn", "Split", "Blackout", "Straight"];
+const DUEL_TURN_TRICKS = ["Late Turn", "Decoy Turn", "Split", "Straight"];
 // Match each player's key to the zone that it answers.
 const DUEL_KEYS = [
   { A: "A", B: "S", C: "D" },
@@ -69,6 +72,7 @@ const resultsScreen = document.querySelector("#results-screen");
 const startButton = document.querySelector("#start-button");
 const duelButton = document.querySelector("#duel-button");
 const playAgainButton = document.querySelector("#play-again-button");
+const enterInitialsButton = document.querySelector("#enter-initials-button");
 const rematchButton = document.querySelector("#rematch-button");
 const mainMenuButton = document.querySelector("#main-menu-button");
 const muteButton = document.querySelector("#mute-button");
@@ -276,12 +280,23 @@ function chooseRivalTrick() {
   return chooseRandom(weightedTricks);
 }
 
-// Return the solo trick for this round; Duel keeps its original random setup.
+// Return the solo trick for this round; Duel starts mixing turns from round three.
 function getSoloTrick() {
   if (currentRound <= 5) {
     return soloTrickDeck.shift();
   }
   return chooseRivalTrick();
+}
+
+function getDuelTrick(settings) {
+  if (currentRound < 3) {
+    return "Straight";
+  }
+  if (settings.turnTypes) {
+    const turnType = chooseRandom(settings.turnTypes);
+    return turnType === "attackers" ? "Late Turn" : turnType === "decoys" ? "Decoy Turn" : "Straight";
+  }
+  return chooseRandom(DUEL_TURN_TRICKS);
 }
 
 // Keep Duel movement untouched while applying the current Solo speed adjustment.
@@ -292,7 +307,12 @@ function getMovementDuration(settings = getRoundSettings()) {
 
 // Return the settings for the round that is currently being played.
 function getRoundSettings() {
-  return DIFFICULTY.find((level) => currentRound >= level.firstRound && currentRound <= level.lastRound);
+  const difficultyRound = gameMode === "duel" ? DUEL_DIFFICULTY_ROUNDS[currentRound - 1] : currentRound;
+  return DIFFICULTY.find((level) => difficultyRound >= level.firstRound && difficultyRound <= level.lastRound);
+}
+
+function getMatchRoundCount() {
+  return gameMode === "duel" ? DUEL_TOTAL_ROUNDS : TOTAL_ROUNDS;
 }
 
 // Match the canvas backing store to its visible size without changing game state.
@@ -689,7 +709,7 @@ function drawDots(routeProgress, showPaths = false) {
   }
 }
 
-// Choose destinations first, then route each magnet through a clear central lane.
+// Pick destinations first, but make every magnet leave from one mixed center cluster.
 function createTeam() {
   const settings = getRoundSettings();
   const zoneNames = Object.keys(zones);
@@ -698,7 +718,9 @@ function createTeam() {
   const otherZones = zoneNames.filter((zoneName) => zoneName !== targetZone);
   let destinations;
   let turnType = "none";
-  currentTrick = phase === "start" || gameMode === "duel" ? "" : getSoloTrick();
+  currentTrick = phase === "start"
+    ? ""
+    : gameMode === "solo" ? getSoloTrick() : getDuelTrick(settings);
   blackoutEndProgress = currentTrick === "Blackout"
     ? BLACKOUT_START_PROGRESS + OBSERVED_DISTANCE * BLACKOUT_MS / getMovementDuration(settings)
     : 0;
@@ -707,6 +729,8 @@ function createTeam() {
     turnType = "attackers";
   } else if (currentTrick === "Decoy Turn") {
     turnType = "decoys";
+  } else if (currentTrick === "Split") {
+    turnType = "split";
   }
 
   if (settings.targetCount) {
@@ -725,9 +749,6 @@ function createTeam() {
       )
     ];
 
-    if (gameMode === "duel" && settings.turnTypes) {
-      turnType = chooseRandom(settings.turnTypes);
-    }
   } else {
     // Keep the original one-decoy-zone setup for rounds 1-3.
     const decoyZone = chooseRandom(otherZones);
@@ -738,31 +759,55 @@ function createTeam() {
     }));
   }
 
-  // Keep the starting order the same as the destinations so lane paths do not cross.
-  destinations.sort((first, second) => zones[first.zoneName].x - zones[second.zoneName].x);
+  const decoyZones = otherZones.filter((zoneName) =>
+    destinations.some((destination) => destination.isDecoy && destination.zoneName === zoneName)
+  );
+  let fakeZone = "";
+  if (turnType === "attackers") {
+    fakeZone = chooseRandom(otherZones);
+  } else if (turnType === "decoys") {
+    // Two decoy groups share one decoy lane; a single group uses the unused lane first.
+    fakeZone = decoyZones.length > 1
+      ? chooseRandom(decoyZones)
+      : zoneNames.find((zoneName) => zoneName !== targetZone && !decoyZones.includes(zoneName));
+  } else if (turnType === "split") {
+    fakeZone = chooseRandom(decoyZones);
+  }
 
-  // Two Solo groups swap starting lanes; each zone crosses at its own height below the walls.
-  if (currentTrick === "Split") {
-    const crossingZone = chooseRandom(otherZones.filter((zoneName) =>
-      destinations.some((destination) => destination.zoneName === zoneName)
-    ));
-    for (const destination of destinations) {
-      destination.splitStartZone = destination.zoneName === targetZone
-        ? crossingZone
-        : destination.zoneName === crossingZone ? targetZone : destination.zoneName;
-      destination.splitStartY = { A: 520, B: 485, C: 450 }[destination.zoneName];
+  for (const destination of destinations) {
+    destination.startLane = destination.zoneName;
+    if (turnType === "attackers" && !destination.isDecoy) {
+      destination.startLane = fakeZone;
+    } else if (turnType === "decoys" && destination.isDecoy) {
+      destination.startLane = fakeZone;
+    } else if (turnType === "split" && !destination.isDecoy) {
+      destination.startLane = fakeZone;
+    } else if (turnType === "split" && destination.zoneName === fakeZone) {
+      destination.startLane = targetZone;
     }
   }
 
-  const groupSizes = {};
+  // The cluster's slots are ordered only to keep the early spread collision-free.
+  // They are close enough to the center that all still read as the center lane at 10%.
+  destinations.sort((first, second) => zones[first.startLane].x - zones[second.startLane].x
+    || zones[first.zoneName].x - zones[second.zoneName].x);
+  const startLaneSizes = {};
+  const destinationSizes = {};
   for (const { zoneName } of destinations) {
-    groupSizes[zoneName] = (groupSizes[zoneName] || 0) + 1;
+    destinationSizes[zoneName] = (destinationSizes[zoneName] || 0) + 1;
+  }
+  for (const { startLane } of destinations) {
+    startLaneSizes[startLane] = (startLaneSizes[startLane] || 0) + 1;
   }
 
-  const groupPositions = {};
+  const startLanePositions = {};
+  const destinationPositions = {};
   const movementMs = getMovementDuration(settings);
   const minimumPostTurnMs = settings.minimumPostTurnTravelMs || SOLO_POST_TURN_MS;
   let turnAfterMs = movementMs - minimumPostTurnMs;
+  if (turnType === "split") {
+    turnAfterMs = Math.min(turnAfterMs, movementMs * 0.5);
+  }
   if (gameMode === "solo" && currentRound >= 6) {
     const profile = getSoloCallProfile();
     const averageEarlyCall = getAverageEarlyCallTime(profile);
@@ -775,36 +820,24 @@ function createTeam() {
     }
   }
   const turnProgress = turnType !== "none" ? OBSERVED_DISTANCE * turnAfterMs / movementMs : 0;
-  const fakeZone = turnType === "attackers"
-    ? chooseRandom(otherZones)
-    : targetZone;
-  const turningDots = destinations.filter(({ isDecoy }) => turnType === "decoys" ? isDecoy : !isDecoy);
-  const turningGroupPositions = new Map();
-  for (const destination of turningDots) {
-    const key = destination.isDecoy ? destination.zoneName : fakeZone;
-    const position = turningGroupPositions.get(key) || 0;
-    turningGroupPositions.set(key, position + 1);
-    destination.turnPosition = position;
-    destination.turnGroupSize = turningDots.filter((dot) =>
-      (dot.isDecoy ? dot.zoneName : fakeZone) === key
-    ).length;
-  }
 
-  dots = destinations.map((destination) => {
+  dots = destinations.map((destination, index) => {
     const { zoneName, isDecoy } = destination;
-    const zone = zones[zoneName];
-    const positionInGroup = groupPositions[zoneName] || 0;
-    groupPositions[zoneName] = positionInGroup + 1;
-
-    const endX = zone.x + (positionInGroup - (groupSizes[zoneName] - 1) / 2) * 22;
-    const laneX = LANE_CENTERS[zoneName] + (positionInGroup - (groupSizes[zoneName] - 1) / 2) * 20;
-    const startX = destination.splitStartZone
-      ? LANE_CENTERS[destination.splitStartZone] + (positionInGroup - (groupSizes[zoneName] - 1) / 2) * 20
-      : laneX;
-    const start = { x: startX, y: destination.splitStartY || 500 };
-    const end = { x: endX, y: zone.y + 30 };
-    const laneEntry = { x: laneX, y: 430 };
-    const laneExit = { x: laneX, y: 245 };
+    const startLane = destination.startLane;
+    const startPosition = startLanePositions[startLane] || 0;
+    startLanePositions[startLane] = startPosition + 1;
+    const destinationPosition = destinationPositions[zoneName] || 0;
+    destinationPositions[zoneName] = destinationPosition + 1;
+    const startOffset = (startPosition - (startLaneSizes[startLane] - 1) / 2) * 20;
+    const endOffset = (destinationPosition - (destinationSizes[zoneName] - 1) / 2) * 22;
+    const start = { x: 450 + (index - (destinations.length - 1) / 2) * 22, y: 500 };
+    const startLaneX = LANE_CENTERS[startLane] + startOffset;
+    const endLaneX = LANE_CENTERS[zoneName] + endOffset;
+    const end = { x: zones[zoneName].x + endOffset, y: zones[zoneName].y + 30 };
+    const laneEntry = { x: startLaneX, y: 430 };
+    const laneExit = { x: startLaneX, y: 245 };
+    const laneApproach = { x: startLaneX, y: 230 };
+    const routeToLane = [start, { x: start.x, y: 430 }, laneEntry, laneExit];
     const dot = {
       startX: start.x,
       startY: start.y,
@@ -814,40 +847,22 @@ function createTeam() {
       trick: currentTrick
     };
 
-    const shouldTurn = turnType === "attackers" ? !isDecoy : turnType === "decoys" && isDecoy;
-    if (currentTrick === "Split") {
-      const crossingEnd = { x: laneX, y: start.y };
-      dot.splitPath = [start, crossingEnd];
-      dot.afterSplitPath = [crossingEnd, laneExit, end];
-      dot.splitProgress = OBSERVED_DISTANCE * 0.35;
-      dot.path = dot.splitPath.concat(dot.afterSplitPath.slice(1));
-    } else if (shouldTurn) {
-      let fakeAimX;
-      if (turnType === "attackers") {
-        const targetSide = Math.sign(zones[fakeZone].x - zones[targetZone].x);
-        const fakeCenter = LANE_CENTERS[fakeZone] + targetSide * 70;
-        fakeAimX = fakeCenter + (destination.turnPosition - (destination.turnGroupSize - 1) / 2) * 20;
-      } else {
-        const targetCenter = LANE_CENTERS[targetZone];
-        const decoySide = Math.sign(LANE_CENTERS[zoneName] - targetCenter);
-        const sameSideDecoys = turningDots.filter((dot) =>
-          dot.isDecoy && Math.sign(LANE_CENTERS[dot.zoneName] - targetCenter) === decoySide
-        );
-        const sidePosition = sameSideDecoys.findIndex((dot) =>
-          dot.zoneName === zoneName && dot.turnPosition === destination.turnPosition
-        );
-        const sideCount = sameSideDecoys.length;
-        fakeAimX = decoySide < 0
-          ? targetCenter - 70 - (sideCount - 1 - sidePosition) * 20
-          : targetCenter + 70 + sidePosition * 20;
-      }
-      const fakeAim = { x: fakeAimX, y: 230 };
-      dot.preTurnPath = [start, laneEntry, laneExit, fakeAim];
-      dot.postTurnPath = [fakeAim, end];
+    const shouldTurn = (turnType === "attackers" && !isDecoy)
+      || (turnType === "decoys" && isDecoy && zoneName !== fakeZone)
+      || turnType === "split" && (isDecoy ? zoneName === fakeZone : true);
+    if (shouldTurn) {
+      const fakeAim = turnType === "split"
+        ? { x: startLaneX, y: isDecoy ? 248 : 218 }
+        : laneApproach;
+      const targetApproach = turnType === "split"
+        ? { x: endLaneX, y: isDecoy ? 248 : 218 }
+        : { x: endLaneX, y: 230 };
+      dot.preTurnPath = [...routeToLane, fakeAim];
+      dot.postTurnPath = [fakeAim, targetApproach, end];
       dot.turnProgress = turnProgress;
       dot.path = dot.preTurnPath.concat(dot.postTurnPath.slice(1));
     } else {
-      dot.path = [start, laneEntry, laneExit, end];
+      dot.path = [...routeToLane, end];
     }
 
     return dot;
@@ -898,7 +913,7 @@ function updateCallDisplay(now) {
 
 // Update the visible score and round label together.
 function updateScoreboard() {
-  roundLabel.textContent = `Round ${currentRound} of ${TOTAL_ROUNDS}`;
+  roundLabel.textContent = `Round ${currentRound} of ${getMatchRoundCount()}`;
   scoreLabel.textContent = score;
   soloScore.hidden = gameMode !== "solo";
   playerOneScore.hidden = gameMode !== "duel";
@@ -1319,9 +1334,9 @@ function startReplay(replayTime = REPLAY_TIME) {
   animationFrame = requestAnimationFrame(replay);
 }
 
-// Move to the next round after the reveal, or show the final score after round eight.
+// Move to the next round after the reveal, or show the selected mode's final results.
 function advanceGame() {
-  if (currentRound === TOTAL_ROUNDS) {
+  if (currentRound === getMatchRoundCount()) {
     phase = "finished";
     boardFrame.classList.remove("round-transition");
     gameScreen.hidden = true;
@@ -1359,12 +1374,9 @@ function advanceGame() {
       : "Average answer time: —";
     updateScoutingReport();
     showRoundMarks(roundMarks, roundResults);
-    if (getLeaderboardPosition(score) < LEADERBOARD_LIMIT) {
-      showNameEntry(score);
-    } else {
-      armInactivityTimer();
-      playAgainButton.focus();
-    }
+    enterInitialsButton.hidden = score <= 0 || getLeaderboardPosition(score) >= LEADERBOARD_LIMIT;
+    armInactivityTimer();
+    playAgainButton.focus();
     return;
   }
 
@@ -1372,14 +1384,14 @@ function advanceGame() {
   startRound();
 }
 
-// Build the eight correct/incorrect marks shown at the end of a game.
+// Build one correct/incorrect mark for each round in the selected mode.
 function showRoundMarks(list, results) {
   list.replaceChildren();
   results.forEach((wasCorrect, index) => {
     const mark = document.createElement("li");
     mark.className = wasCorrect ? "round-mark correct" : "round-mark incorrect";
     mark.textContent = wasCorrect ? "✓" : "×";
-    mark.setAttribute("aria-label", `Round ${index + 1}: ${wasCorrect ? "correct" : "incorrect"}`);
+    mark.setAttribute("aria-label", `Round ${index + 1} of ${results.length}: ${wasCorrect ? "correct" : "incorrect"}`);
     list.append(mark);
   });
 }
@@ -1773,6 +1785,7 @@ function startGame(mode = gameMode) {
   feedbackProgress = 1;
   lastRouteProgress = null;
   highlightedEntryId = "";
+  enterInitialsButton.hidden = true;
   boardFrame.classList.remove("sample-visible");
   boardFrame.classList.remove("round-transition");
   leaderboardScreen.hidden = true;
@@ -1836,6 +1849,7 @@ function returnToMenu() {
   enteredInitials = "";
   pendingHighScore = 0;
   highlightedEntryId = "";
+  enterInitialsButton.hidden = true;
   boardFrame.classList.remove("attracting");
   startScreen.classList.remove("is-attracting");
   boardFrame.classList.add("sample-visible");
@@ -1982,14 +1996,21 @@ document.addEventListener("click", (event) => {
 
 // Keep each player's touch controls separate so two people can answer at once.
 duelTouchButtons.forEach((button) => {
-  button.addEventListener("click", () => {
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
     submitDuelAnswer(Number(button.dataset.player), button.dataset.zone);
+  });
+  // Keep keyboard activation available for players who tab to a touch control.
+  button.addEventListener("click", (event) => {
+    if (event.detail === 0) {
+      submitDuelAnswer(Number(button.dataset.player), button.dataset.zone);
+    }
   });
 });
 
 // The A, B, and C keys are quick alternatives to clicking the zones.
 document.addEventListener("keydown", (event) => {
-  if (phase !== "guessing") {
+  if (event.repeat || phase !== "guessing") {
     return;
   }
 
@@ -2012,11 +2033,12 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// Connect the start and replay controls to a fresh eight-round game.
+// Connect the menu and result controls to the matching game flow.
 startButton.addEventListener("click", () => startGame("solo"));
 duelButton.addEventListener("click", () => startGame("duel"));
 leaderboardButton.addEventListener("click", () => showLeaderboard("start"));
 resultsLeaderboardButton.addEventListener("click", () => showLeaderboard("results"));
+enterInitialsButton.addEventListener("click", () => showNameEntry(score));
 leaderboardBackButton.addEventListener("click", leaveLeaderboard);
 initialsDeleteButton.addEventListener("click", deleteInitial);
 initialsSaveButton.addEventListener("click", saveHighScore);
@@ -2062,6 +2084,145 @@ function startSampleLoop() {
   animationFrame = requestAnimationFrame(animateSample);
 }
 
+// Temporary route check: open the page with ?route-simulation and remove this after testing.
+function runTemporaryRouteSimulation() {
+  const savedState = {
+    gameMode,
+    currentRound,
+    phase,
+    soloSpeedMultiplier,
+    soloRoundRecords,
+    soloTrickDeck,
+    getSoloTrick
+  };
+  const results = {};
+  let earlyCorrect = 0;
+  let vanishCorrect = 0;
+  let totalPlays = 0;
+  let targetTies = 0;
+  let wallHits = 0;
+  let overlaps = 0;
+  let minimumSpacing = Number.POSITIVE_INFINITY;
+  let minimumVisibleTurnMs = Number.POSITIVE_INFINITY;
+
+  const nearest = (position, points) => Object.keys(points).reduce((closest, name) =>
+    Math.hypot(position.x - points[name].x, position.y - points[name].y)
+      < Math.hypot(position.x - points[closest].x, position.y - points[closest].y) ? name : closest
+  , Object.keys(points)[0]);
+  const routePosition = (dot, progress) => {
+    const route = getRoutePart(dot, progress);
+    return getPathSection(route.points, route.progress).position;
+  };
+  const wallBounds = WALLS.map((wall) => ({
+    minX: Math.min(...wall.map(([x]) => x)),
+    maxX: Math.max(...wall.map(([x]) => x)),
+    minY: Math.min(...wall.map(([, y]) => y)),
+    maxY: Math.max(...wall.map(([, y]) => y))
+  }));
+
+  try {
+    gameMode = "solo";
+    phase = "guessing";
+    soloSpeedMultiplier = 1;
+    soloRoundRecords = [];
+
+    for (let round = 1; round <= TOTAL_ROUNDS; round += 1) {
+      currentRound = round;
+      for (const trick of SOLO_TRICK_TYPES) {
+        const key = `${trick} · round ${round}`;
+        const combo = { plays: 1000, earlyCorrect: 0, vanishCorrect: 0 };
+        for (let play = 0; play < 1000; play += 1) {
+          getSoloTrick = () => trick;
+          createTeam();
+          totalPlays += 1;
+
+          const earlyCounts = { A: 0, B: 0, C: 0 };
+          for (const dot of dots) {
+            const position = routePosition(dot, OBSERVED_DISTANCE * 0.1);
+            earlyCounts[nearest(position, Object.fromEntries(
+              Object.entries(LANE_CENTERS).map(([name, x]) => [name, { x, y: 430 }])
+            ))] += 1;
+          }
+          const earlyLane = Object.keys(earlyCounts).sort((first, second) => earlyCounts[second] - earlyCounts[first])[0];
+          if (earlyLane === targetZone) {
+            combo.earlyCorrect += 1;
+            earlyCorrect += 1;
+          }
+
+          const finalCounts = { A: 0, B: 0, C: 0 };
+          for (const dot of dots) {
+            const finalPosition = routePosition(dot, OBSERVED_DISTANCE);
+            finalCounts[nearest(finalPosition, zones)] += 1;
+            if (dot.preTurnPath) {
+              const visibleTurnMs = getMovementDuration() * (1 - dot.turnProgress / OBSERVED_DISTANCE);
+              minimumVisibleTurnMs = Math.min(minimumVisibleTurnMs, visibleTurnMs);
+            }
+          }
+          const finalLeader = Object.keys(finalCounts).sort((first, second) => finalCounts[second] - finalCounts[first]);
+          if (finalCounts[finalLeader[0]] === finalCounts[finalLeader[1]]) {
+            targetTies += 1;
+          }
+          if (finalLeader[0] === targetZone) {
+            combo.vanishCorrect += 1;
+            vanishCorrect += 1;
+          }
+
+          if (play < 100) {
+            for (let sample = 0; sample <= 40; sample += 1) {
+              const progress = sample / 40;
+              const positions = dots.map((dot) => routePosition(dot, progress));
+              for (let index = 0; index < positions.length; index += 1) {
+                const position = positions[index];
+                if (wallBounds.some((wall) => position.x + DOT_RADIUS > wall.minX
+                  && position.x - DOT_RADIUS < wall.maxX
+                  && position.y + DOT_RADIUS > wall.minY
+                  && position.y - DOT_RADIUS < wall.maxY)) {
+                  wallHits += 1;
+                }
+                for (let other = index + 1; other < positions.length; other += 1) {
+                  const spacing = Math.hypot(position.x - positions[other].x, position.y - positions[other].y);
+                  minimumSpacing = Math.min(minimumSpacing, spacing);
+                  if (spacing < DOT_RADIUS * 2) {
+                    overlaps += 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+        results[key] = {
+          plays: combo.plays,
+          earlyAccuracy: `${(combo.earlyCorrect / combo.plays * 100).toFixed(1)}%`,
+          vanishAccuracy: `${(combo.vanishCorrect / combo.plays * 100).toFixed(1)}%`
+        };
+      }
+    }
+  } finally {
+    gameMode = savedState.gameMode;
+    currentRound = savedState.currentRound;
+    phase = savedState.phase;
+    soloSpeedMultiplier = savedState.soloSpeedMultiplier;
+    soloRoundRecords = savedState.soloRoundRecords;
+    soloTrickDeck = savedState.soloTrickDeck;
+    getSoloTrick = savedState.getSoloTrick;
+  }
+
+  const output = document.createElement("pre");
+  output.id = "temporary-route-simulation-results";
+  output.textContent = JSON.stringify({
+    plays: totalPlays,
+    earlyLaneAccuracy: `${(earlyCorrect / totalPlays * 100).toFixed(2)}%`,
+    vanishLaneAccuracy: `${(vanishCorrect / totalPlays * 100).toFixed(2)}%`,
+    targetTies,
+    wallHits,
+    overlaps,
+    minimumSpacing: Math.floor(minimumSpacing * 10) / 10,
+    minimumVisibleTurnMs,
+    cases: results
+  });
+  document.body.append(output);
+}
+
 // Draw the board and start its sample play while the title screen is visible.
 window.addEventListener("resize", resizeCanvas, { passive: true });
 window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
@@ -2074,5 +2235,9 @@ resizeCanvas();
 updateMuteButton();
 drawMap();
 updateTouchControls();
-startSampleLoop();
-armInactivityTimer();
+if (new URLSearchParams(window.location.search).has("route-simulation")) {
+  runTemporaryRouteSimulation();
+} else {
+  startSampleLoop();
+  armInactivityTimer();
+}
