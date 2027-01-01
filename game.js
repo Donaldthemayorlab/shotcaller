@@ -16,6 +16,12 @@ const PORTRAIT_MAP_WIDTH = 560;
 const PORTRAIT_MAP_HEIGHT = 1200;
 const ZONE_RADIUS = 55;
 const DOT_RADIUS = 8;
+const LANE_DOT_SPACING = 26;
+const ZONE_DOT_SPACING = 26;
+const CLUSTER_LIFT_END = 0.2;
+const LANE_SPREAD_END = 0.35;
+const LANE_CLIMB_END = 0.65;
+const TURN_CROSS_FRACTION = 0.55;
 const CALL_START_POINTS = 200;
 const CALL_POINTS_AT_VANISH = 50;
 const POST_VANISH_CALL_MS = 1500;
@@ -31,6 +37,7 @@ const COUNTDOWN_MS = 3000;
 const SAMPLE_MS = 3600;
 const TENSION_TICK_MS = 480;
 const INACTIVITY_MS = 20000;
+const HOW_TO_PLAY_IDLE_MS = 60000;
 const ATTRACT_SWAP_MS = 8000;
 const LEADERBOARD_LIMIT = 10;
 const LEADERBOARD_STORAGE_KEY = "shotcallerLeaderboardV1";
@@ -49,6 +56,12 @@ const BLACKOUT_MS = 400;
 const BLACKOUT_START_PROGRESS = 0.32;
 const SOLO_TRICK_TYPES = ["Late Turn", "Decoy Turn", "Split", "Blackout", "Straight"];
 const DUEL_TURN_TRICKS = ["Late Turn", "Decoy Turn", "Split", "Straight"];
+const TUTORIAL_CARDS = [
+  { title: "The Goal", copy: "Most magnets went to B. The answer is B.", label: "Four magnets move to zone B and one moves to C; B is circled." },
+  { title: "Call Early", copy: "Early calls score more. Wrong calls lose up to 100.", label: "The call value falls from 200 points to 50 points." },
+  { title: "Spot the Fake", copy: "They faked A! Call too early and you get baited.", label: "Magnets head for A, then turn toward zone C." },
+  { title: "Controls", copy: "Solo: tap or press A/B/C. Duel: P1 A/S/D, P2 J/K/L. Phones show touch buttons.", label: "Solo zone taps and A, B, C keys; Duel uses A, S, D for Player 1 and J, K, L for Player 2, with touch rows on phones." }
+];
 // Match each player's key to the zone that it answers.
 const DUEL_KEYS = [
   { A: "A", B: "S", C: "D" },
@@ -67,6 +80,16 @@ const zones = {
 
 // Find the page elements that the game needs to update.
 const startScreen = document.querySelector("#start-screen");
+const howToPlayScreen = document.querySelector("#how-to-play-screen");
+const howToPlayButton = document.querySelector("#how-to-play-button");
+const tutorialCanvas = document.querySelector("#tutorial-canvas");
+const tutorialContext = tutorialCanvas.getContext("2d");
+const tutorialCardNumber = document.querySelector("#tutorial-card-number");
+const tutorialCardTitle = document.querySelector("#tutorial-card-title");
+const tutorialCardCopy = document.querySelector("#tutorial-card-copy");
+const tutorialBackButton = document.querySelector("#tutorial-back-button");
+const tutorialNextButton = document.querySelector("#tutorial-next-button");
+const tutorialPlayButton = document.querySelector("#tutorial-play-button");
 const gameScreen = document.querySelector("#game-screen");
 const resultsScreen = document.querySelector("#results-screen");
 const startButton = document.querySelector("#start-button");
@@ -96,6 +119,7 @@ const staffConfirmationMessage = document.querySelector("#staff-confirmation-mes
 const staffClearButton = document.querySelector("#staff-clear-button");
 const staffCancelButton = document.querySelector("#staff-cancel-button");
 const gameMessage = document.querySelector("#game-message");
+const soloRoundHint = document.querySelector("#solo-round-hint");
 const roundLabel = document.querySelector("#round-label");
 const scoreLabel = document.querySelector("#score-label");
 const callMeter = document.querySelector("#call-meter");
@@ -138,6 +162,7 @@ const countdownNumber = document.querySelector("#countdown-number");
 const canvas = document.querySelector("#map-canvas");
 const context = canvas.getContext("2d");
 let canvasLayout = { portrait: false, width: MAP_WIDTH, height: MAP_HEIGHT, pixelRatio: 1 };
+let tutorialCardIndex = 0;
 
 // These values describe the current game and its active animation.
 let phase = "start";
@@ -153,6 +178,7 @@ let soloSpeedMultiplier = 1;
 let currentTrick = "";
 let blackoutEndProgress = 0;
 let targetZone = "";
+let currentFakeZone = "";
 let dots = [];
 let answerDeadline = 0;
 let roundStartedAt = 0;
@@ -282,6 +308,9 @@ function chooseRivalTrick() {
 
 // Return the solo trick for this round; Duel starts mixing turns from round three.
 function getSoloTrick() {
+  if (currentRound === 1) {
+    return "Straight";
+  }
   if (currentRound <= 5) {
     return soloTrickDeck.shift();
   }
@@ -352,6 +381,33 @@ function resizeCanvas() {
   if (needsRedraw) {
     drawMap(lastRouteProgress);
   }
+  resizeTutorialCanvas();
+}
+
+function resizeTutorialCanvas() {
+  const bounds = tutorialCanvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    return;
+  }
+
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
+  const backingWidth = Math.round(bounds.width * pixelRatio);
+  const backingHeight = Math.round(bounds.height * pixelRatio);
+  if (tutorialCanvas.width !== backingWidth) {
+    tutorialCanvas.width = backingWidth;
+  }
+  if (tutorialCanvas.height !== backingHeight) {
+    tutorialCanvas.height = backingHeight;
+  }
+  tutorialContext.setTransform(
+    pixelRatio * bounds.width / 900,
+    0,
+    0,
+    pixelRatio * bounds.height / 360,
+    0,
+    0
+  );
+  drawTutorialCard();
 }
 
 // Project a route point into the current board shape; portrait keeps zones above the magnets.
@@ -525,79 +581,42 @@ function drawAnswerMarks() {
   }
 }
 
-// Pick the part of a route that matches the current movement time.
-function getRoutePart(dot, progress) {
-  if (dot.splitPath) {
-    if (progress <= dot.splitProgress) {
-      return { points: dot.splitPath, progress: progress / dot.splitProgress, completedPath: [] };
+// Move every dot through shared, timed waypoints so the opening cluster spreads safely.
+function getDotRouteSection(dot, progress) {
+  const clampedProgress = Math.min(1, Math.max(0, progress));
+  const stageIndex = dot.routeStages.findIndex((stage, index) =>
+    clampedProgress <= stage.endProgress || index === dot.routeStages.length - 1
+  );
+  const stage = dot.routeStages[stageIndex];
+  const stageProgress = stage.endProgress === stage.startProgress
+    ? 1
+    : Math.min(1, Math.max(0, (clampedProgress - stage.startProgress) / (stage.endProgress - stage.startProgress)));
+  const position = {
+    x: stage.start.x + (stage.end.x - stage.start.x) * stageProgress,
+    y: stage.start.y + (stage.end.y - stage.start.y) * stageProgress
+  };
+  const visiblePoints = [dot.routeStages[0].start];
+  for (let index = 0; index < stageIndex; index += 1) {
+    const waypoint = dot.routeStages[index].end;
+    const previous = visiblePoints[visiblePoints.length - 1];
+    if (waypoint.x !== previous.x || waypoint.y !== previous.y) {
+      visiblePoints.push(waypoint);
     }
-    return {
-      points: dot.afterSplitPath,
-      progress: (progress - dot.splitProgress) / (1 - dot.splitProgress),
-      completedPath: dot.splitPath
-    };
   }
-
-  if (dot.preTurnPath && progress > dot.turnProgress) {
-    return {
-      points: dot.postTurnPath,
-      progress: (progress - dot.turnProgress) / (1 - dot.turnProgress),
-      completedPath: dot.preTurnPath
-    };
+  const previous = visiblePoints[visiblePoints.length - 1];
+  if (position.x !== previous.x || position.y !== previous.y) {
+    visiblePoints.push(position);
   }
-
-  if (dot.preTurnPath) {
-    return { points: dot.preTurnPath, progress: progress / dot.turnProgress, completedPath: [] };
-  }
-
-  return { points: dot.path, progress, completedPath: [] };
-}
-
-// Find a point, the visible trail, and its direction along a polyline route.
-function getPathSection(points, progress) {
-  const lengths = [];
-  let totalLength = 0;
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const length = Math.hypot(points[index + 1].x - points[index].x, points[index + 1].y - points[index].y);
-    lengths.push(length);
-    totalLength += length;
-  }
-
-  let remaining = Math.min(1, Math.max(0, progress)) * totalLength;
-  const visiblePoints = [points[0]];
-  for (let index = 0; index < lengths.length; index += 1) {
-    const start = points[index];
-    const end = points[index + 1];
-    const length = lengths[index];
-    if (remaining >= length && index < lengths.length - 1) {
-      visiblePoints.push(end);
-      remaining -= length;
-      continue;
-    }
-
-    const sectionProgress = length === 0 ? 1 : Math.min(1, remaining / length);
-    const position = {
-      x: start.x + (end.x - start.x) * sectionProgress,
-      y: start.y + (end.y - start.y) * sectionProgress
-    };
-    if (visiblePoints[visiblePoints.length - 1] !== position) {
-      visiblePoints.push(position);
-    }
-    return { position, visiblePoints, direction: { x: end.x - start.x, y: end.y - start.y } };
-  }
-
-  const finalPoint = points[points.length - 1];
   return {
-    position: finalPoint,
+    position,
     visiblePoints,
-    direction: { x: finalPoint.x - points[points.length - 2].x, y: finalPoint.y - points[points.length - 2].y }
+    direction: { x: stage.end.x - stage.start.x, y: stage.end.y - stage.start.y }
   };
 }
 
-// Find where a dot is on its path, including its late fake turn when present.
+// Find where a dot is on its route, including any late fake turn.
 function getDotPosition(dot, progress) {
-  const route = getRoutePart(dot, progress);
-  return getPathSection(route.points, route.progress).position;
+  return getDotRouteSection(dot, progress).position;
 }
 
 // Draw a marker arrowhead at the moving magnet's current route position.
@@ -629,12 +648,8 @@ function drawMarkerArrow(dot, position, direction) {
 
 // Draw the route that has already been traveled, ending with an arrowhead.
 function drawRouteTrail(dot, progress) {
-  const route = getRoutePart(dot, progress);
-  const points = route.points.map(projectMapPoint);
-  const pathSection = getPathSection(points, route.progress);
-  const visiblePoints = route.completedPath.length
-    ? route.completedPath.map(projectMapPoint).concat(pathSection.visiblePoints.slice(1))
-    : pathSection.visiblePoints;
+  const pathSection = getDotRouteSection(dot, progress);
+  const visiblePoints = pathSection.visiblePoints.map(projectMapPoint);
 
   if (visiblePoints.length > 1) {
     context.beginPath();
@@ -651,8 +666,13 @@ function drawRouteTrail(dot, progress) {
     context.setLineDash([]);
   }
 
-  const arrowPosition = visiblePoints[visiblePoints.length - 1] || points[0];
-  drawMarkerArrow(dot, arrowPosition, pathSection.direction);
+  const arrowPosition = visiblePoints[visiblePoints.length - 1] || projectMapPoint(dot.path[0]);
+  const directionStart = projectMapPoint({ x: 0, y: 0 });
+  const directionEnd = projectMapPoint(pathSection.direction);
+  drawMarkerArrow(dot, arrowPosition, {
+    x: directionEnd.x - directionStart.x,
+    y: directionEnd.y - directionStart.y
+  });
 }
 
 // Draw glossy magnets and their full colored paths during the replay.
@@ -773,6 +793,7 @@ function createTeam() {
   } else if (turnType === "split") {
     fakeZone = chooseRandom(decoyZones);
   }
+  currentFakeZone = fakeZone;
 
   for (const destination of destinations) {
     destination.startLane = destination.zoneName;
@@ -828,8 +849,8 @@ function createTeam() {
     startLanePositions[startLane] = startPosition + 1;
     const destinationPosition = destinationPositions[zoneName] || 0;
     destinationPositions[zoneName] = destinationPosition + 1;
-    const startOffset = (startPosition - (startLaneSizes[startLane] - 1) / 2) * 20;
-    const endOffset = (destinationPosition - (destinationSizes[zoneName] - 1) / 2) * 22;
+    const startOffset = (startPosition - (startLaneSizes[startLane] - 1) / 2) * LANE_DOT_SPACING;
+    const endOffset = (destinationPosition - (destinationSizes[zoneName] - 1) / 2) * ZONE_DOT_SPACING;
     const start = { x: 450 + (index - (destinations.length - 1) / 2) * 22, y: 500 };
     const startLaneX = LANE_CENTERS[startLane] + startOffset;
     const endLaneX = LANE_CENTERS[zoneName] + endOffset;
@@ -852,17 +873,38 @@ function createTeam() {
       || turnType === "split" && (isDecoy ? zoneName === fakeZone : true);
     if (shouldTurn) {
       const fakeAim = turnType === "split"
-        ? { x: startLaneX, y: isDecoy ? 248 : 218 }
+        ? { x: startLaneX, y: isDecoy ? 248 : 170 }
         : laneApproach;
       const targetApproach = turnType === "split"
-        ? { x: endLaneX, y: isDecoy ? 248 : 218 }
+        ? { x: endLaneX, y: isDecoy ? 248 : 170 }
         : { x: endLaneX, y: 230 };
       dot.preTurnPath = [...routeToLane, fakeAim];
       dot.postTurnPath = [fakeAim, targetApproach, end];
-      dot.turnProgress = turnProgress;
+      const splitTurnAfterMs = isDecoy
+        ? movementMs - minimumPostTurnMs
+        : Math.min(movementMs * 0.68, movementMs - minimumPostTurnMs);
+      dot.turnProgress = turnType === "split"
+        ? OBSERVED_DISTANCE * splitTurnAfterMs / movementMs
+        : turnProgress;
       dot.path = dot.preTurnPath.concat(dot.postTurnPath.slice(1));
+      const laneClimbEnd = Math.min(LANE_CLIMB_END, dot.turnProgress - 0.05);
+      const crossingEnd = dot.turnProgress + (1 - dot.turnProgress) * TURN_CROSS_FRACTION;
+      dot.routeStages = [
+        { start, end: { x: start.x, y: 430 }, startProgress: 0, endProgress: CLUSTER_LIFT_END },
+        { start: { x: start.x, y: 430 }, end: laneEntry, startProgress: CLUSTER_LIFT_END, endProgress: LANE_SPREAD_END },
+        { start: laneEntry, end: laneExit, startProgress: LANE_SPREAD_END, endProgress: laneClimbEnd },
+        { start: laneExit, end: fakeAim, startProgress: laneClimbEnd, endProgress: dot.turnProgress },
+        { start: fakeAim, end: targetApproach, startProgress: dot.turnProgress, endProgress: crossingEnd },
+        { start: targetApproach, end, startProgress: crossingEnd, endProgress: 1 }
+      ];
     } else {
       dot.path = [...routeToLane, end];
+      dot.routeStages = [
+        { start, end: { x: start.x, y: 430 }, startProgress: 0, endProgress: CLUSTER_LIFT_END },
+        { start: { x: start.x, y: 430 }, end: laneEntry, startProgress: CLUSTER_LIFT_END, endProgress: LANE_SPREAD_END },
+        { start: laneEntry, end: laneExit, startProgress: LANE_SPREAD_END, endProgress: LANE_CLIMB_END },
+        { start: laneExit, end, startProgress: LANE_CLIMB_END, endProgress: 1 }
+      ];
     }
 
     return dot;
@@ -1070,6 +1112,10 @@ function startRound() {
     : "Click a zone or press A, B, or C to answer.";
   updateTouchControls();
   gameMessage.textContent = "Call a zone while the magnets move!";
+  const teachingSoloRound = gameMode === "solo" && currentRound === 1;
+  soloRoundHint.hidden = !teachingSoloRound;
+  soloRoundHint.textContent = teachingSoloRound ? "Watch where most magnets go" : "";
+  gameMessage.hidden = teachingSoloRound;
   createTeam();
 
   const settings = getRoundSettings();
@@ -1087,6 +1133,10 @@ function startRound() {
     }
 
     const elapsed = Math.max(0, timestamp - roundStartedAt);
+    if (teachingSoloRound && elapsed >= 850
+      && soloRoundHint.textContent !== "Call it now! Early = more points") {
+      soloRoundHint.textContent = "Call it now! Early = more points";
+    }
     if (elapsed < roundMovementMs) {
       const movementProgress = elapsed / roundMovementMs;
       drawMap(movementProgress * OBSERVED_DISTANCE);
@@ -1202,6 +1252,27 @@ function finishDuelRound(now) {
   startReplay(REPLAY_TIME);
 }
 
+function getSoloWrongMessage(guess, pointsEarned) {
+  const penalty = pointsEarned ? ` (−${Math.abs(pointsEarned)})` : " (no points lost)";
+  if (currentTrick === "Late Turn" && currentFakeZone) {
+    return guess === currentFakeZone
+      ? `Baited! They faked ${currentFakeZone}, then attacked ${targetZone}.${penalty}`
+      : `Wrong. They turned from ${currentFakeZone} to ${targetZone}.${penalty}`;
+  }
+  if (currentTrick === "Decoy Turn" && currentFakeZone) {
+    return guess === currentFakeZone
+      ? `Baited! Decoys first went to ${currentFakeZone}; most went to ${targetZone}.${penalty}`
+      : `Decoys split after ${currentFakeZone}; most went to ${targetZone}.${penalty}`;
+  }
+  if (currentTrick === "Split") {
+    return `Split paths crossed; most magnets went to ${targetZone}.${penalty}`;
+  }
+  if (currentTrick === "Blackout") {
+    return `After the blackout, most magnets went to ${targetZone}.${penalty}`;
+  }
+  return `Straight play: most magnets went to ${targetZone}.${penalty}`;
+}
+
 // Resolve a Solo call once; a real call pauses briefly before the fast answer reveal.
 function answerRound(guess, answeredAt = performance.now()) {
   if (phase !== "guessing" || gameMode !== "solo") {
@@ -1216,6 +1287,8 @@ function answerRound(guess, answeredAt = performance.now()) {
   cancelAnimationFrame(timerFrame);
   phase = guess ? "solo-freeze" : "reveal";
   updateTouchControls();
+  soloRoundHint.hidden = true;
+  gameMessage.hidden = false;
   answerGuess = guess;
   feedbackProgress = 0;
   timerTrack.hidden = true;
@@ -1272,7 +1345,7 @@ function answerRound(guess, answeredAt = performance.now()) {
   } else if (wasCorrect) {
     resultMessage = `Correct! +${pointsEarned}${multiplier > 1 ? ` x${multiplier}` : ""} · Zone ${targetZone}`;
   } else {
-    resultMessage = `${pointsEarned ? `Wrong! −${Math.abs(pointsEarned)}` : "Wrong! No points lost"} · Zone ${targetZone}`;
+    resultMessage = getSoloWrongMessage(guess, pointsEarned);
   }
 
   const beginReveal = () => {
@@ -1643,14 +1716,19 @@ function clearBoothTimers() {
 
 function armInactivityTimer() {
   clearTimeout(inactivityTimer);
-  if (["start", "countdown", "finished", "name-entry", "leaderboard"].includes(phase) && !attractMode) {
-    inactivityTimer = window.setTimeout(handleInactivity, INACTIVITY_MS);
+  if (["start", "countdown", "finished", "name-entry", "leaderboard", "tutorial"].includes(phase) && !attractMode) {
+    const timeout = phase === "tutorial" ? HOW_TO_PLAY_IDLE_MS : INACTIVITY_MS;
+    inactivityTimer = window.setTimeout(handleInactivity, timeout);
   }
 }
 
 // After inactivity, cycle the menu's sample play and score list, or reset other screens.
 function handleInactivity() {
   inactivityTimer = 0;
+  if (phase === "tutorial") {
+    returnToMenu();
+    return;
+  }
   if (phase === "start") {
     enterAttractMode();
     return;
@@ -1764,7 +1842,7 @@ function startGame(mode = gameMode) {
   answerTimes = [];
   roundResults = [];
   soloRoundRecords = [];
-  soloTrickDeck = mode === "solo" ? shuffle(SOLO_TRICK_TYPES) : [];
+  soloTrickDeck = mode === "solo" ? shuffle(SOLO_TRICK_TYPES.filter((trick) => trick !== "Straight")) : [];
   soloSpeedMultiplier = 1;
   currentTrick = "";
   blackoutEndProgress = 0;
@@ -1779,6 +1857,7 @@ function startGame(mode = gameMode) {
   lastSoloMultiplier = 1;
   duelAnswers = [];
   targetZone = "";
+  currentFakeZone = "";
   dots = [];
   answerGuess = "";
   earnedPoints = 0;
@@ -1791,11 +1870,14 @@ function startGame(mode = gameMode) {
   leaderboardScreen.hidden = true;
   nameEntryScreen.hidden = true;
   staffConfirmation.hidden = true;
+  soloRoundHint.hidden = true;
+  gameMessage.hidden = false;
   countdownOverlay.hidden = true;
   resultsScreen.hidden = true;
   soloResultsContent.hidden = false;
   duelResultsContent.hidden = true;
   startScreen.hidden = true;
+  howToPlayScreen.hidden = true;
   gameScreen.hidden = false;
   callMeter.hidden = true;
   timerTrack.hidden = true;
@@ -1830,6 +1912,7 @@ function returnToMenu() {
   currentTrick = "";
   blackoutEndProgress = 0;
   targetZone = "";
+  currentFakeZone = "";
   dots = [];
   answerDeadline = 0;
   answerGuess = "";
@@ -1855,6 +1938,7 @@ function returnToMenu() {
   boardFrame.classList.add("sample-visible");
   boardFrame.classList.remove("round-transition");
   startScreen.hidden = false;
+  howToPlayScreen.hidden = true;
   leaderboardScreen.hidden = true;
   leaderboardBackButton.hidden = false;
   leaderboardReturnScreen = "start";
@@ -1865,6 +1949,8 @@ function returnToMenu() {
   countdownOverlay.hidden = true;
   callMeter.hidden = true;
   timerTrack.hidden = true;
+  soloRoundHint.hidden = true;
+  gameMessage.hidden = false;
   gameScreen.hidden = true;
   resultsScreen.hidden = true;
   soloResultsContent.hidden = false;
@@ -2036,6 +2122,10 @@ document.addEventListener("keydown", (event) => {
 // Connect the menu and result controls to the matching game flow.
 startButton.addEventListener("click", () => startGame("solo"));
 duelButton.addEventListener("click", () => startGame("duel"));
+howToPlayButton.addEventListener("click", showHowToPlay);
+tutorialBackButton.addEventListener("click", () => changeTutorialCard(-1));
+tutorialNextButton.addEventListener("click", () => changeTutorialCard(1));
+tutorialPlayButton.addEventListener("click", returnToMenu);
 leaderboardButton.addEventListener("click", () => showLeaderboard("start"));
 resultsLeaderboardButton.addEventListener("click", () => showLeaderboard("results"));
 enterInitialsButton.addEventListener("click", () => showNameEntry(score));
@@ -2055,6 +2145,288 @@ muteButton.addEventListener("click", () => {
     playTone(680, 0.1);
   }
 });
+
+function drawTutorialBackground() {
+  const drawing = tutorialContext;
+  drawing.fillStyle = "#f5f0df";
+  drawing.fillRect(0, 0, 900, 360);
+  drawing.strokeStyle = "rgba(91, 103, 91, 0.08)";
+  drawing.lineWidth = 1;
+  for (let x = 20; x < 900; x += 42) {
+    drawing.beginPath();
+    drawing.moveTo(x, 0);
+    drawing.lineTo(x + 1, 360);
+    drawing.stroke();
+  }
+  for (let y = 16; y < 360; y += 42) {
+    drawing.beginPath();
+    drawing.moveTo(0, y);
+    drawing.lineTo(900, y - 1);
+    drawing.stroke();
+  }
+
+  for (const [left, right] of [[325, 360], [585, 620]]) {
+    drawing.beginPath();
+    drawing.moveTo(left, 170);
+    drawing.lineTo(right, 171);
+    drawing.lineTo(right - 1, 260);
+    drawing.lineTo(left + 2, 259);
+    drawing.closePath();
+    drawing.strokeStyle = "#56605b";
+    drawing.lineWidth = 9;
+    drawing.lineJoin = "round";
+    drawing.stroke();
+  }
+}
+
+function drawTutorialZone(name, x, y, highlighted = false) {
+  const drawing = tutorialContext;
+  drawing.beginPath();
+  drawing.ellipse(x, y, 42, 34, -0.04, 0, Math.PI * 2);
+  drawing.strokeStyle = highlighted ? "#25864e" : "#38594a";
+  drawing.lineWidth = highlighted ? 6 : 4;
+  drawing.stroke();
+  drawing.beginPath();
+  drawing.ellipse(x + 2, y - 1, 39, 32, 0.04, 0, Math.PI * 2);
+  drawing.strokeStyle = highlighted ? "rgba(37, 134, 78, 0.45)" : "rgba(56, 89, 74, 0.4)";
+  drawing.lineWidth = 2;
+  drawing.stroke();
+  drawing.fillStyle = "#203d34";
+  drawing.font = 'bold 25px "Permanent Marker", system-ui, sans-serif';
+  drawing.textAlign = "center";
+  drawing.textBaseline = "middle";
+  drawing.fillText(name, x, y);
+}
+
+function drawTutorialMagnet(x, y, radius = 11, color = "#d13a32") {
+  const drawing = tutorialContext;
+  drawing.save();
+  drawing.shadowColor = "rgba(37, 36, 27, 0.32)";
+  drawing.shadowBlur = 7;
+  drawing.shadowOffsetY = 3;
+  const magnet = drawing.createRadialGradient(x - radius * 0.35, y - radius * 0.4, radius * 0.12, x, y, radius);
+  magnet.addColorStop(0, "#fff1d2");
+  magnet.addColorStop(0.23, color);
+  magnet.addColorStop(1, "#7b2525");
+  drawing.beginPath();
+  drawing.arc(x, y, radius, 0, Math.PI * 2);
+  drawing.fillStyle = magnet;
+  drawing.fill();
+  drawing.restore();
+}
+
+function drawTutorialArrow(points, color = "#d13a32") {
+  const drawing = tutorialContext;
+  drawing.beginPath();
+  drawing.moveTo(points[0].x, points[0].y);
+  for (let index = 1; index < points.length; index += 1) {
+    drawing.lineTo(points[index].x, points[index].y);
+  }
+  drawing.strokeStyle = color;
+  drawing.lineWidth = 6;
+  drawing.lineCap = "round";
+  drawing.lineJoin = "round";
+  drawing.stroke();
+  const before = points[points.length - 2];
+  const end = points[points.length - 1];
+  const angle = Math.atan2(end.y - before.y, end.x - before.x);
+  drawing.beginPath();
+  drawing.moveTo(end.x, end.y);
+  drawing.lineTo(end.x - 19 * Math.cos(angle - 0.55), end.y - 19 * Math.sin(angle - 0.55));
+  drawing.lineTo(end.x - 19 * Math.cos(angle + 0.55), end.y - 19 * Math.sin(angle + 0.55));
+  drawing.closePath();
+  drawing.fillStyle = color;
+  drawing.fill();
+}
+
+function drawTutorialBoardZones(highlightedZone = "") {
+  drawTutorialZone("A", 175, 62, highlightedZone === "A");
+  drawTutorialZone("B", 450, 62, highlightedZone === "B");
+  drawTutorialZone("C", 725, 62, highlightedZone === "C");
+}
+
+function drawTutorialGoal(progress) {
+  drawTutorialBoardZones("B");
+  const targets = [
+    { x: 420, y: 120 }, { x: 440, y: 120 }, { x: 460, y: 120 }, { x: 480, y: 120 }, { x: 725, y: 120 }
+  ];
+  targets.forEach((target, index) => {
+    const start = { x: 410 + index * 20, y: 310 };
+    drawTutorialArrow([start, { x: start.x, y: 210 }, target], "rgba(209, 58, 50, 0.28)");
+    drawTutorialMagnet(
+      start.x + (target.x - start.x) * progress,
+      start.y + (target.y - start.y) * progress
+    );
+  });
+  tutorialContext.fillStyle = "#25864e";
+  tutorialContext.font = 'bold 20px "Permanent Marker", system-ui, sans-serif';
+  tutorialContext.textAlign = "center";
+  tutorialContext.fillText("MOST", 450, 175);
+}
+
+function drawTutorialCallEarly(progress) {
+  drawTutorialBoardZones("B");
+  const arrival = Math.min(1, progress * 1.65);
+  for (let index = 0; index < 5; index += 1) {
+    const start = { x: 410 + index * 20, y: 310 };
+    const end = { x: 410 + index * 20, y: 120 };
+    drawTutorialArrow([start, { x: start.x, y: 210 }, end], "rgba(209, 58, 50, 0.25)");
+    drawTutorialMagnet(start.x + (end.x - start.x) * arrival, start.y + (end.y - start.y) * arrival);
+  }
+
+  const callValue = Math.round(200 - progress * 150);
+  tutorialContext.fillStyle = "#203d34";
+  tutorialContext.font = 'bold 22px "Permanent Marker", system-ui, sans-serif';
+  tutorialContext.textAlign = "left";
+  tutorialContext.fillText("CALL VALUE", 58, 265);
+  tutorialContext.font = 'bold 38px "Permanent Marker", system-ui, sans-serif';
+  tutorialContext.fillStyle = "#b94a27";
+  tutorialContext.fillText(String(callValue), 58, 315);
+  tutorialContext.strokeStyle = "#607367";
+  tutorialContext.lineWidth = 12;
+  tutorialContext.lineCap = "round";
+  tutorialContext.beginPath();
+  tutorialContext.moveTo(260, 302);
+  tutorialContext.lineTo(825, 302);
+  tutorialContext.stroke();
+  tutorialContext.strokeStyle = "#e2a53a";
+  tutorialContext.beginPath();
+  tutorialContext.moveTo(260, 302);
+  tutorialContext.lineTo(260 + 565 * (1 - progress * 0.75), 302);
+  tutorialContext.stroke();
+  tutorialContext.fillStyle = "#203d34";
+  tutorialContext.font = "bold 18px system-ui, sans-serif";
+  tutorialContext.textAlign = "right";
+  tutorialContext.fillText("200 → 50", 825, 270);
+}
+
+function drawTutorialFake(progress) {
+  drawTutorialBoardZones("C");
+  const start = { x: 450, y: 310 };
+  const fakeAim = { x: 175, y: 135 };
+  const targetAim = { x: 725, y: 135 };
+  drawTutorialArrow([start, { x: 175, y: 230 }, fakeAim], "rgba(133, 139, 137, 0.9)");
+  drawTutorialArrow([fakeAim, targetAim], "#d13a32");
+  tutorialContext.fillStyle = "#a5463b";
+  tutorialContext.font = 'bold 22px "Permanent Marker", system-ui, sans-serif';
+  tutorialContext.textAlign = "center";
+  tutorialContext.fillText("FAKE", 175, 115);
+  tutorialContext.fillStyle = "#25864e";
+  tutorialContext.fillText("REAL", 725, 115);
+
+  for (let index = 0; index < 4; index += 1) {
+    const dotProgress = Math.max(0, Math.min(1, progress * 1.22 - index * 0.035));
+    const position = dotProgress < 0.5
+      ? {
+          x: start.x + (fakeAim.x - start.x) * dotProgress * 2,
+          y: start.y + (fakeAim.y - start.y) * dotProgress * 2
+        }
+      : {
+          x: fakeAim.x + (targetAim.x - fakeAim.x) * (dotProgress - 0.5) * 2,
+          y: fakeAim.y
+        };
+    drawTutorialMagnet(position.x, position.y);
+  }
+}
+
+function drawTutorialKey(x, y, label, color) {
+  const drawing = tutorialContext;
+  const radius = 32;
+  drawing.beginPath();
+  drawing.roundRect(x - radius, y - radius, radius * 2, radius * 2, 10);
+  drawing.fillStyle = "#fff9e9";
+  drawing.fill();
+  drawing.strokeStyle = color;
+  drawing.lineWidth = 4;
+  drawing.stroke();
+  drawing.fillStyle = color;
+  drawing.font = 'bold 30px "Permanent Marker", system-ui, sans-serif';
+  drawing.textAlign = "center";
+  drawing.textBaseline = "middle";
+  drawing.fillText(label, x, y);
+}
+
+function drawTutorialControls() {
+  const drawing = tutorialContext;
+  drawing.fillStyle = "#203d34";
+  drawing.font = 'bold 26px "Permanent Marker", system-ui, sans-serif';
+  drawing.textAlign = "left";
+  drawing.fillText("SOLO", 80, 68);
+  drawing.fillText("DUEL", 490, 68);
+  drawing.fillStyle = "#205fae";
+  drawing.font = "bold 19px system-ui, sans-serif";
+  drawing.fillText("PLAYER 1", 490, 108);
+  drawing.fillStyle = "#aa5a17";
+  drawing.fillText("PLAYER 2", 490, 208);
+  ["A", "B", "C"].forEach((key, index) => drawTutorialKey(110 + index * 105, 165, key, "#315e4b"));
+  ["A", "S", "D"].forEach((key, index) => drawTutorialKey(640 + index * 88, 125, key, "#205fae"));
+  ["J", "K", "L"].forEach((key, index) => drawTutorialKey(640 + index * 88, 230, key, "#aa5a17"));
+  drawing.fillStyle = "#496052";
+  drawing.font = "bold 18px system-ui, sans-serif";
+  drawing.textAlign = "left";
+  drawing.fillText("TOUCH", 80, 285);
+  ["A", "B", "C"].forEach((key, index) => {
+    drawing.beginPath();
+    drawing.roundRect(185 + index * 105, 265, 78, 56, 14);
+    drawing.fillStyle = index === 0 ? "#315e4b" : "#426c56";
+    drawing.fill();
+    drawing.fillStyle = "#fff9e9";
+    drawing.textAlign = "center";
+    drawing.textBaseline = "middle";
+    drawing.font = 'bold 22px "Permanent Marker", system-ui, sans-serif';
+    drawing.fillText(key, 224 + index * 105, 293);
+  });
+}
+
+function drawTutorialCard() {
+  const drawing = tutorialContext;
+  drawing.clearRect(0, 0, 900, 360);
+  drawTutorialBackground();
+
+  if (tutorialCardIndex === 0) {
+    drawTutorialGoal(1);
+  } else if (tutorialCardIndex === 1) {
+    drawTutorialCallEarly(0.5);
+  } else if (tutorialCardIndex === 2) {
+    drawTutorialFake(1);
+  } else {
+    drawTutorialControls();
+  }
+}
+
+function updateTutorialCard() {
+  const card = TUTORIAL_CARDS[tutorialCardIndex];
+  tutorialCardNumber.textContent = `Card ${tutorialCardIndex + 1} of ${TUTORIAL_CARDS.length}`;
+  tutorialCardTitle.textContent = card.title;
+  tutorialCardCopy.textContent = card.copy;
+  tutorialCanvas.setAttribute("aria-label", card.label);
+  tutorialBackButton.disabled = tutorialCardIndex === 0;
+  tutorialNextButton.disabled = tutorialCardIndex === TUTORIAL_CARDS.length - 1;
+}
+
+function changeTutorialCard(amount) {
+  tutorialCardIndex = Math.min(TUTORIAL_CARDS.length - 1, Math.max(0, tutorialCardIndex + amount));
+  updateTutorialCard();
+  drawTutorialCard();
+}
+
+function showHowToPlay() {
+  clearBoothTimers();
+  cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
+  phase = "tutorial";
+  tutorialCardIndex = 0;
+  boardFrame.classList.remove("sample-visible");
+  startScreen.hidden = true;
+  howToPlayScreen.hidden = false;
+  gameScreen.hidden = true;
+  resultsScreen.hidden = true;
+  leaderboardScreen.hidden = true;
+  nameEntryScreen.hidden = true;
+  updateTutorialCard();
+  resizeTutorialCanvas();
+  armInactivityTimer();
+}
 
 // Loop an example team across the same board shown behind the start title.
 function startSampleLoop() {
@@ -2084,145 +2456,6 @@ function startSampleLoop() {
   animationFrame = requestAnimationFrame(animateSample);
 }
 
-// Temporary route check: open the page with ?route-simulation and remove this after testing.
-function runTemporaryRouteSimulation() {
-  const savedState = {
-    gameMode,
-    currentRound,
-    phase,
-    soloSpeedMultiplier,
-    soloRoundRecords,
-    soloTrickDeck,
-    getSoloTrick
-  };
-  const results = {};
-  let earlyCorrect = 0;
-  let vanishCorrect = 0;
-  let totalPlays = 0;
-  let targetTies = 0;
-  let wallHits = 0;
-  let overlaps = 0;
-  let minimumSpacing = Number.POSITIVE_INFINITY;
-  let minimumVisibleTurnMs = Number.POSITIVE_INFINITY;
-
-  const nearest = (position, points) => Object.keys(points).reduce((closest, name) =>
-    Math.hypot(position.x - points[name].x, position.y - points[name].y)
-      < Math.hypot(position.x - points[closest].x, position.y - points[closest].y) ? name : closest
-  , Object.keys(points)[0]);
-  const routePosition = (dot, progress) => {
-    const route = getRoutePart(dot, progress);
-    return getPathSection(route.points, route.progress).position;
-  };
-  const wallBounds = WALLS.map((wall) => ({
-    minX: Math.min(...wall.map(([x]) => x)),
-    maxX: Math.max(...wall.map(([x]) => x)),
-    minY: Math.min(...wall.map(([, y]) => y)),
-    maxY: Math.max(...wall.map(([, y]) => y))
-  }));
-
-  try {
-    gameMode = "solo";
-    phase = "guessing";
-    soloSpeedMultiplier = 1;
-    soloRoundRecords = [];
-
-    for (let round = 1; round <= TOTAL_ROUNDS; round += 1) {
-      currentRound = round;
-      for (const trick of SOLO_TRICK_TYPES) {
-        const key = `${trick} · round ${round}`;
-        const combo = { plays: 1000, earlyCorrect: 0, vanishCorrect: 0 };
-        for (let play = 0; play < 1000; play += 1) {
-          getSoloTrick = () => trick;
-          createTeam();
-          totalPlays += 1;
-
-          const earlyCounts = { A: 0, B: 0, C: 0 };
-          for (const dot of dots) {
-            const position = routePosition(dot, OBSERVED_DISTANCE * 0.1);
-            earlyCounts[nearest(position, Object.fromEntries(
-              Object.entries(LANE_CENTERS).map(([name, x]) => [name, { x, y: 430 }])
-            ))] += 1;
-          }
-          const earlyLane = Object.keys(earlyCounts).sort((first, second) => earlyCounts[second] - earlyCounts[first])[0];
-          if (earlyLane === targetZone) {
-            combo.earlyCorrect += 1;
-            earlyCorrect += 1;
-          }
-
-          const finalCounts = { A: 0, B: 0, C: 0 };
-          for (const dot of dots) {
-            const finalPosition = routePosition(dot, OBSERVED_DISTANCE);
-            finalCounts[nearest(finalPosition, zones)] += 1;
-            if (dot.preTurnPath) {
-              const visibleTurnMs = getMovementDuration() * (1 - dot.turnProgress / OBSERVED_DISTANCE);
-              minimumVisibleTurnMs = Math.min(minimumVisibleTurnMs, visibleTurnMs);
-            }
-          }
-          const finalLeader = Object.keys(finalCounts).sort((first, second) => finalCounts[second] - finalCounts[first]);
-          if (finalCounts[finalLeader[0]] === finalCounts[finalLeader[1]]) {
-            targetTies += 1;
-          }
-          if (finalLeader[0] === targetZone) {
-            combo.vanishCorrect += 1;
-            vanishCorrect += 1;
-          }
-
-          if (play < 100) {
-            for (let sample = 0; sample <= 40; sample += 1) {
-              const progress = sample / 40;
-              const positions = dots.map((dot) => routePosition(dot, progress));
-              for (let index = 0; index < positions.length; index += 1) {
-                const position = positions[index];
-                if (wallBounds.some((wall) => position.x + DOT_RADIUS > wall.minX
-                  && position.x - DOT_RADIUS < wall.maxX
-                  && position.y + DOT_RADIUS > wall.minY
-                  && position.y - DOT_RADIUS < wall.maxY)) {
-                  wallHits += 1;
-                }
-                for (let other = index + 1; other < positions.length; other += 1) {
-                  const spacing = Math.hypot(position.x - positions[other].x, position.y - positions[other].y);
-                  minimumSpacing = Math.min(minimumSpacing, spacing);
-                  if (spacing < DOT_RADIUS * 2) {
-                    overlaps += 1;
-                  }
-                }
-              }
-            }
-          }
-        }
-        results[key] = {
-          plays: combo.plays,
-          earlyAccuracy: `${(combo.earlyCorrect / combo.plays * 100).toFixed(1)}%`,
-          vanishAccuracy: `${(combo.vanishCorrect / combo.plays * 100).toFixed(1)}%`
-        };
-      }
-    }
-  } finally {
-    gameMode = savedState.gameMode;
-    currentRound = savedState.currentRound;
-    phase = savedState.phase;
-    soloSpeedMultiplier = savedState.soloSpeedMultiplier;
-    soloRoundRecords = savedState.soloRoundRecords;
-    soloTrickDeck = savedState.soloTrickDeck;
-    getSoloTrick = savedState.getSoloTrick;
-  }
-
-  const output = document.createElement("pre");
-  output.id = "temporary-route-simulation-results";
-  output.textContent = JSON.stringify({
-    plays: totalPlays,
-    earlyLaneAccuracy: `${(earlyCorrect / totalPlays * 100).toFixed(2)}%`,
-    vanishLaneAccuracy: `${(vanishCorrect / totalPlays * 100).toFixed(2)}%`,
-    targetTies,
-    wallHits,
-    overlaps,
-    minimumSpacing: Math.floor(minimumSpacing * 10) / 10,
-    minimumVisibleTurnMs,
-    cases: results
-  });
-  document.body.append(output);
-}
-
 // Draw the board and start its sample play while the title screen is visible.
 window.addEventListener("resize", resizeCanvas, { passive: true });
 window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
@@ -2235,9 +2468,5 @@ resizeCanvas();
 updateMuteButton();
 drawMap();
 updateTouchControls();
-if (new URLSearchParams(window.location.search).has("route-simulation")) {
-  runTemporaryRouteSimulation();
-} else {
-  startSampleLoop();
-  armInactivityTimer();
-}
+startSampleLoop();
+armInactivityTimer();

@@ -4,7 +4,7 @@ Shotcaller is a small, browser-based tactics game. Call which of the three zones
 
 ## How to play
 
-Choose a mode from the start screen. Solo has eight rounds; Duel has five rounds using the difficulty from Solo rounds 1, 3, 4, 6, and 7. Both modes have a short countdown before the first round. Call a zone any time while the magnets move or during the 1.5 seconds after they vanish. Each player gets one locked call per round, and the board reveals the target during a quick replay.
+Choose a mode from the start screen, or open **How to Play** for four still picture cards: The Goal, Call Early, Spot the Fake, and Controls. Solo has eight rounds; Duel has five rounds using the difficulty from Solo rounds 1, 3, 4, 6, and 7. Both modes have a short countdown before the first round. Call a zone any time while the magnets move or during the 1.5 seconds after they vanish. Each player gets one locked call per round, and the board reveals the target during a quick replay.
 
 ### Solo
 
@@ -12,12 +12,14 @@ Choose a mode from the start screen. Solo has eight rounds; Duel has five rounds
 - The call value starts at 200 points, falls to 50 as the magnets vanish, then reaches 0 over the next 1.5 seconds. A correct call earns that value, multiplied by your streak: one correct call gives x1, two in a row give x1.5, and three or more give x2.
 - A wrong call loses 100 points (or the remaining score if it is lower); your score never goes below zero. No call earns 0 and resets the streak.
 - After a Solo call, the play pauses briefly, then quickly finishes and reveals the target. An incorrect call causes a small board shake; streaks get a larger celebration and rising synthesized sounds build tension during movement.
-- The Solo Rival Coach uses Late Turn, Decoy Turn, Split, Blackout, and Straight once each in shuffled order during rounds 1–5. It records each call's time, result, and trick, then shares a true timing finding before round 6.
+- Solo round 1 is always Straight and shows two brief hints. Late Turn, Decoy Turn, Split, and Blackout are shuffled into rounds 2–5; the Rival Coach records each call and shares a true timing finding before round 6.
+- A wrong call explains the real play, such as a late turn, a decoy split, a blackout, or a straight route.
 - In rounds 6–8, simple counts favor tricks that caused misses or slower calls. Early callers may see turns after their usual call time; players who mostly wait or miss calls see Straight plays more often. A trick never appears three rounds in a row, and turns still leave at least 0.4 seconds of visible movement.
 - Magnet movement speeds up a little after correct answers and slows down a little after wrong answers, within set limits.
 - The final screen shows the score, correct answers, round marks, average answer time, and a scouting report based only on this game: calling style, best read, biggest weakness, slowest zone, and one tip.
 - After a Solo match, the score and scouting report always appear first. If a positive score qualifies for the top ten, choose **Enter your initials** to save three letters using the keyboard or on-screen alphabet; saved scores remain in this browser when local storage is available.
 - Use the **Leaderboard** button on the start screen to view the saved scores. The start screen alternates the sample play and leaderboard after 20 seconds without input; press a key or tap to return to the menu.
+- The How to Play cards return to the menu with **Play**. If left open without input, they return to the menu after 60 seconds.
 
 ### Duel
 

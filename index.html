@@ -30,14 +30,55 @@
         <!-- This title card overlays a looping sample game on the whiteboard. -->
         <section id="start-screen" class="board-overlay start-screen">
           <h1>Shotcaller</h1>
-          <p class="screen-note">Call the attack early for more points. But watch for fakes.</p>
+          <ol class="welcome-steps" aria-label="How to play in three steps">
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z"></path>
+                <circle cx="16" cy="16" r="4"></circle>
+              </svg>
+              <span>Watch where <strong>MOST</strong> magnets go</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path d="M6 5h20v22H6z"></path>
+                <path d="m18 8-7 10h5l-2 6 8-11h-5z"></path>
+              </svg>
+              <span>Call A, B or C. Early calls score more</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path d="M4 25C8 8 15 7 28 9"></path>
+                <path d="m22 5 6 4-6 4"></path>
+                <path d="M5 8 8 5m-3 3L2 5"></path>
+              </svg>
+              <span>Beware: some moves are fakes!</span>
+            </li>
+          </ol>
           <p id="attract-prompt" class="attract-prompt" hidden>Press any key or tap to play</p>
           <div class="mode-buttons">
             <button id="start-button" class="primary-button" type="button">Solo</button>
             <button id="duel-button" class="primary-button duel-button" type="button">Duel</button>
+            <button id="how-to-play-button" class="how-to-play-button" type="button">How to Play</button>
             <button id="leaderboard-button" type="button">Leaderboard</button>
           </div>
-          <p class="duel-key-legend"><span class="player-one-text">Player 1: A / S / D</span><span class="player-two-text">Player 2: J / K / L</span><small>Keys match zones A, B, C from left to right.</small></p>
+        </section>
+
+        <!-- Four still picture cards explain the board before either mode begins. -->
+        <section id="how-to-play-screen" class="board-overlay how-to-play-screen" aria-labelledby="how-to-play-title" hidden>
+          <div class="tutorial-heading">
+            <h2 id="how-to-play-title">How to Play</h2>
+            <p id="tutorial-card-number">Card 1 of 4</p>
+          </div>
+          <canvas id="tutorial-canvas" width="900" height="360" aria-label="Still tutorial drawing"></canvas>
+          <div class="tutorial-copy" aria-live="polite">
+            <h3 id="tutorial-card-title">The goal</h3>
+            <p id="tutorial-card-copy">Most magnets went to B. The answer is B.</p>
+          </div>
+          <div class="mode-buttons tutorial-controls">
+            <button id="tutorial-back-button" type="button" disabled>Back</button>
+            <button id="tutorial-next-button" type="button">Next</button>
+            <button id="tutorial-play-button" class="primary-button" type="button">Play</button>
+          </div>
         </section>
 
         <!-- Round information overlays the map without blocking zone clicks. -->
@@ -58,6 +99,7 @@
             </div>
           </div>
           <p id="game-message" class="game-message" aria-live="polite">Call a zone while the magnets move!</p>
+          <p id="solo-round-hint" class="solo-round-hint" aria-live="polite" hidden></p>
           <div id="timer-track" class="timer-track" role="progressbar" aria-label="Call window remaining" aria-valuemin="0" aria-valuemax="4500" aria-valuenow="4500" hidden>
             <div id="timer-fill" class="timer-fill"></div>
           </div>
